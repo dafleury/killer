@@ -67,6 +67,9 @@ function dessiner() {
     (e === 'en_cours' ? '<p>' + viv.length + ' survivant' + (viv.length > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
     (e === 'finie' && A.bilan ? '<p>Survivant : ' + A.bilan.survivants.map(esc).join(', ') + '</p><ol class="classement">' +
       A.bilan.classement.map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol>' : '') +
+    (e !== 'finie' ? '<div class="ouv">Ouverture de la chasse : ' + (A.ouverture ? new Date(A.ouverture).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'tout de suite') +
+      (A.ouvert ? ' (ouverte)' : ' (verrouillée)') + '<br><input type="datetime-local" id="ouv" value="' + (A.ouverture ? versLocal(A.ouverture) : '') + '"> ' +
+      '<button class="btn petit" data-a="ouverture">Enregistrer</button>' + (A.ouvert ? '' : '<button class="btn petit plein" data-a="ouvrir">Ouvrir maintenant</button>') + '</div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
     (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Réinitialiser (garder les inscrits)</button>' : '') + '</div>');
 
@@ -94,19 +97,23 @@ function dessiner() {
     '<p><a href="' + lien('carte.html') + '" target="_blank">Carte papier vierge</a></p>');
 }
 
+function versLocal(iso) { const d = new Date(iso), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+
 async function clic(ev) {
   const b = ev.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a, id = b.dataset.id ? +b.dataset.id : null;
   const oui = async (titre, txt, lib) => fenetre('<h3>' + titre + '</h3>' + (txt ? '<p>' + txt + '</p>' : ''), [{ t: lib || 'Confirmer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]);
   if (a === 'lancer') {
     const n = A.joueurs.filter(j => j.inscrit && j.statut === 'vivant').length;
-    if (await oui('Lancer la partie ?', n + ' joueurs inscrits. La boucle est tirée au hasard, personne ne la voit. Les noms non inscrits restent hors jeu (ils pourront rejoindre en s\'inscrivant).', 'Lancer')) action('lancer');
+    if (await oui('Lancer la partie ?', n + ' joueurs inscrits. La boucle est tirée au hasard, personne ne la voit. Chacun pourra voir sa mission tout de suite ; les éliminations attendront l\'ouverture de la chasse. Les noms non inscrits restent hors jeu (ils pourront rejoindre en s\'inscrivant).', 'Lancer')) action('lancer');
   } else if (a === 'terminer') { if (await oui('Terminer la partie ?', 'Le classement sera révélé sur la télé et les téléphones.', 'Terminer')) action('terminer'); }
   else if (a === 'reinitialiser') {
     if (await oui('Réinitialiser ?', 'Tout le monde redevient vivant, les éliminations et le fil sont effacés. Les inscriptions et les codes sont gardés.', 'Réinitialiser')
       && (TEST || await oui('Vraiment ?', 'C\'est la vraie partie.', 'Oui, réinitialiser'))) action('reinitialiser');
   }
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
+  else if (a === 'ouverture') { const v = $('#ouv').value; action('ouverture', null, v ? new Date(v).toISOString() : ''); }
+  else if (a === 'ouvrir') { if (await oui('Ouvrir la chasse maintenant ?', 'Les éliminations et les accusations deviennent possibles tout de suite.', 'Ouvrir')) action('ouvrir'); }
   else if (a === 'vider_test') { if (await oui('Vider la partie test ?', 'Tous les joueurs de test sont supprimés.')) action('vider_test'); }
   else if (a === 'arbitrer_ok' || a === 'arbitrer_non') action(a, id);
   else if (a === 'mission_basculer') action(a, id);

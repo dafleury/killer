@@ -3,7 +3,7 @@ const BORNE = PARAMS.has('borne');           // téléphone partagé : rien n'es
 const CLE_LS = 'killer_' + PARTIE;
 let moi = null;                                // {id, code, nom}
 let D = null;                                  // dernier état reçu
-let montre = false, timerCache = null, enCours = false, dernierActif = Date.now();
+let montre = false, enCours = false, dernierActif = Date.now();
 let memo = {};                                 // borne : mémoire vive seulement
 
 const lire = k => { if (BORNE) return memo[k]; try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -15,7 +15,7 @@ const ERR = { code: 'Code incorrect', bloque: 'Trop d\'essais : réessaie dans 5
 
 function deconnecter(msg) {
   moi = null; D = null; effacer(CLE_LS); effacer(CLE_LS + '_cible'); montre = false;
-  const al = $('.alerte'); if (al) al.remove(); cleRendu = '';
+  cleRendu = '';
   ecranNoms(msg);
 }
 
@@ -29,7 +29,7 @@ async function ecranNoms(msg) {
     '<h2 style="font-size:22px;margin:6px 0 10px">Qui es-tu ?</h2>' +
     '<div class="noms">' + js.map(j => '<button class="nom ' + (j.inscrit ? 'inscrit' : '') + '" data-id="' + j.id + '" data-nom="' + esc(j.nom) + '" data-ins="' + (j.inscrit ? 1 : 0) + '">' +
       esc(j.nom) + '<small>' + (j.inscrit ? 'inscrit·e · se connecter' : 'pas encore inscrit·e') + '</small></button>').join('') + '</div>' +
-    '<p class="muted centre" style="font-size:14px">Ton nom n\'y est pas ? Demande à David de t\'ajouter.</p>' +
+    '<p class="machine muted centre" style="font-size:13px">Ton nom n\'y est pas ? Demande à David de t\'ajouter.</p>' +
     (TEST ? '<div class="carte"><b>Test :</b> les faux joueurs ont le code 0000.<select id="test-qui"><option value="">Jouer en tant que…</option>' +
       js.filter(j => j.inscrit).map(j => '<option value="' + j.id + '">' + esc(j.nom) + '</option>').join('') + '</select></div>' : '');
   app.querySelectorAll('.nom').forEach(b => b.onclick = () => ecranCode(+b.dataset.id, b.dataset.nom, b.dataset.ins === '1'));
@@ -94,79 +94,93 @@ function recu(r) {
 const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} };
 
 // ---------- Affichage ----------
+const FMT = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); };
 let cleRendu = '';
 function dessiner() {
   const r = D; if (!r) return;
   const cle = JSON.stringify(r) + montre;
   if (cle === cleRendu && app.querySelector('#sortir')) return;   // rien n'a changé : on ne redessine pas
   cleRendu = cle;
+  const tete = '<div class="qui">' + esc(r.nom) + '</div>';
+  const victimes = r.victimes && r.victimes.length ? '<div class="lbl" style="margin-top:18px">Tes victimes · ' + r.victimes.length + '</div><div class="victimes">' + r.victimes.map(v => '<s>' + esc(v) + '</s>').join('') + '</div>' : '';
   let h = '';
-  if (r.etat === 'inscription') {
-    h = '<div class="carte centre"><h2 style="font-size:28px">C\'est noté, ' + esc(r.nom) + ' !</h2>' +
-      '<p>La partie sera lancée pendant la soirée. Garde cette page : ta cible et ta mission apparaîtront ici.</p>' +
-      '<p class="muted">' + r.nb_inscrits + ' joueur' + (r.nb_inscrits > 1 ? 's' : '') + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + '</p></div>';
+  if (r.etat === 'inscription' && r.statut === 'parti') {
+    h = tete + '<div class="carte centre"><p class="machine">Tu as indiqué que tu ne jouerais pas. Changé d\'avis ? Préviens David.</p></div>';
+  } else if (r.etat === 'inscription') {
+    h = tete + '<div class="carte centre"><p class="machine" style="line-height:1.5">C\'est noté. La partie sera lancée vendredi : tu recevras un e-mail, et ta cible et ta mission apparaîtront ici.</p>' +
+      '<p class="lbl">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + '</p></div>' +
+      '<button class="mini" id="abandon">Je ne jouerai pas</button>';
   } else if (r.etat === 'finie') {
-    h = bilanHtml(r);
+    h = tete + bilanHtml(r) + victimes;
   } else if (r.statut !== 'vivant') {
-    h = '<div class="carte centre"><h2 style="font-size:30px;color:var(--rouge2)">' + (r.statut === 'parti' ? 'Tu as quitté la partie' : 'Tu es éliminé·e') + '</h2>' +
-      (r.elimine_par ? '<p>par ' + esc(r.elimine_par) + '</p>' : '') +
-      '<p>Tes éliminations : ' + r.kills + '</p><p class="muted">Suis la suite de la partie sur l\'écran télé.</p></div>';
+    h = tete + '<div class="carte centre"><div class="grand">' + (r.statut === 'parti' ? 'Tu as quitté la partie' : 'Tu as été éliminé' + (r.elimine_par ? '' : '')) + '</div>' +
+      (r.elimine_par ? '<p class="machine">par ' + esc(r.elimine_par) + '</p>' : '') +
+      '<p class="machine muted">Ils sont encore ' + r.en_jeu + ' sur ' + r.total + '. La suite se joue sur l\'écran télé.</p></div>' + victimes;
   } else if (!r.cible) {
-    h = '<div class="carte centre"><p>Tu es inscrit·e, mais pas encore dans la partie. Ta cible arrive dans quelques secondes…</p></div>';
+    h = tete + '<div class="carte centre"><p class="machine">Tu es inscrit, mais pas encore dans la partie. Ta cible arrive dans quelques secondes…</p></div>';
   } else {
-    const md = r.ma_demande;
-    h = (r.nouvelle ? '<div class="nouvelle">Nouvelle cible !</div>' : '') +
-      '<div class="cible">' + (montre
-        ? '<div class="lbl">Ta cible</div><div class="qui">' + esc(r.cible) + '</div><div class="lbl">Ta mission</div><div class="quoi">' + esc(r.mission) + '</div>'
-        : '<div class="lbl">Ta cible et ta mission</div><div class="cache">••••</div>') +
-      '<button class="btn ' + (montre ? 'discret' : 'plein') + '" id="montrer" style="margin-bottom:0">' + (montre ? 'Cacher' : 'Montrer') + '</button></div>' +
-      '<div class="score"><span>' + esc(r.nom) + '</span><span>Éliminations : ' + r.kills + '</span></div>' +
+    const md = r.ma_demande, dc = r.contre_moi, bloque = !r.ouvert || !!dc;
+    h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
+      (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Quelqu\'un prétend t\'avoir eu.<span>Appuie pour voir qui</span></button>' : '') +
+      (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
+      (r.nouvelle ? '<div class="nouvelle">— nouvelle cible —</div>' : '') +
+      '<div class="carte mission-carte">' + (montre
+        ? '<div class="lbl">Ta cible</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">Ta mission</div><div class="mission">' + esc(r.mission) + '</div>' +
+          '<div class="lbl" style="margin-top:12px;opacity:.6">relâche pour cacher</div>'
+        : '<div class="lbl">Ta mission actuelle</div><button class="tenir" id="tenir">Garde le doigt appuyé pour voir</button>') + '</div>' +
       (md && md.etat === 'attente' ? '<p class="etat">En attente : ' + esc(md.victime) + ' doit confirmer sur son téléphone.</p>' : '') +
       (md && md.etat === 'contestee' ? '<p class="etat">' + esc(md.victime) + ' conteste. L\'organisateur va trancher.</p>' : '') +
-      (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta cible ne change pas.<button class="btn petit" id="vu">Compris</button></div>' : '') +
-      (!md || md.etat === 'refusee' ? '<button class="btn rouge" id="tue">J\'ai éliminé ma cible</button>' : '') +
-      (r.a_accuse ? '<p class="muted centre">Tu as déjà utilisé ton accusation.</p>' : '<button class="btn" id="accuse">Accuser mon tueur</button>');
+      (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta cible ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
+      '<button class="btn rouge" id="tue" ' + (bloque || (md && md.etat !== 'refusee') ? 'disabled' : '') + '>J\'ai éliminé ma cible</button>' +
+      (r.a_accuse ? '<p class="machine muted centre">Tu as déjà utilisé ton accusation.</p>' : '<button class="btn" id="accuse" ' + (bloque ? 'disabled' : '') + '>Accuser mon tueur</button>') +
+      (!r.ouvert && r.ouverture ? '<div class="verrou">La chasse ouvre ' + esc(FMT(r.ouverture)) + '.<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
+      victimes + '<button class="mini" id="abandon">Abandonner la partie</button>';
   }
-  h += '<div class="pied"><button class="btn petit discret" id="sortir">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
+  h += '<div class="centre"><button class="mini" id="sortir" style="display:inline-block">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
   app.innerHTML = h;
 
-  // alerte plein écran : quelqu'un dit m'avoir éliminé·e
-  let al = $('.alerte');
-  const cleAl = r.contre_moi && r.statut === 'vivant' && r.etat === 'en_cours' ? JSON.stringify(r.contre_moi) : '';
-  if (al && al.dataset.k !== cleAl) { al.remove(); al = null; }
-  if (cleAl && !al) {
-    al = document.createElement('div'); al.className = 'alerte'; al.dataset.k = cleAl;
-    al.innerHTML = r.contre_moi.etat === 'contestee'
-      ? '<h2>Contestation envoyée</h2><p>' + esc(r.contre_moi.tueur) + ' dit t\'avoir éliminé·e. L\'organisateur va trancher. En attendant, tu ne peux rien faire.</p>'
-      : '<h2>Aïe…</h2><p style="font-size:20px">' + esc(r.contre_moi.tueur) + ' dit t\'avoir éliminé·e avec la mission :</p><div class="mission">' + esc(r.contre_moi.mission) + '</div>' +
-        '<button class="btn plein" id="conf">Oui, c\'est vrai</button><button class="btn" id="cont">Non, je conteste</button>';
-    document.body.appendChild(al);
-    const c1 = $('#conf'), c2 = $('#cont');
-    if (c1) c1.onclick = () => repondre(true);
-    if (c2) c2.onclick = () => repondre(false);
-  }
-
   const b = id => document.getElementById(id);
-  if (b('montrer')) b('montrer').onclick = () => {
-    montre = !montre; if (montre) D.nouvelle = false;
-    clearTimeout(timerCache); if (montre) timerCache = setTimeout(() => { montre = false; dessiner(); }, 15000);
-    dessiner();
-  };
+  const tenir = b('tenir');
+  if (tenir) {
+    const voir = e => { e.preventDefault(); montre = true; D.nouvelle = false; dessiner(); };
+    tenir.addEventListener('pointerdown', voir);
+    tenir.addEventListener('contextmenu', e => e.preventDefault());
+  }
+  if (b('alerte')) b('alerte').onclick = repondreFenetre;
   if (b('tue')) b('tue').onclick = eliminer;
   if (b('accuse')) b('accuse').onclick = accuser;
+  if (b('abandon')) b('abandon').onclick = abandonner;
   if (b('vu')) b('vu').onclick = async () => { await rpc('killer_vu_refus', { p_id: moi.id, p_code: moi.code }).catch(() => {}); rafraichir(); };
   b('sortir').onclick = () => deconnecter();
 }
+// on cache dès que le doigt se relève, où qu'il soit
+['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'blur'].forEach(ev => (ev === 'blur' ? window : document).addEventListener(ev, () => { if (montre) { montre = false; dessiner(); } }));
+document.addEventListener('contextmenu', e => { if (montre) e.preventDefault(); });
 
 function bilanHtml(r) {
   const bl = r.bilan || { survivants: [], classement: [] };
   const top = bl.classement[0];
-  return '<div class="carte centre"><h2 style="font-size:30px">Partie terminée</h2>' +
-    (bl.survivants.length ? '<p style="font-size:20px">' + (bl.survivants.length > 1 ? 'Survivants' : 'Survivant') + ' : <b>' + bl.survivants.map(esc).join(', ') + '</b></p>' : '') +
-    (top && top.kills ? '<p style="font-size:20px">Meilleur tueur : ' + esc(top.nom) + ' (' + top.kills + ')</p>' : '') +
-    '<p class="muted">Tes éliminations : ' + r.kills + '</p></div>' +
-    '<div class="carte"><h3>Classement des tueurs</h3><ol class="classement">' +
-    bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' 🏆' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
+  return '<div class="carte centre"><div class="grand">Fin de la partie</div>' +
+    (bl.survivants.length ? '<p class="machine">' + (bl.survivants.length > 1 ? 'Survivants' : 'Dernier survivant') + ' : ' + bl.survivants.map(esc).join(', ') + '</p>' : '') +
+    (top && top.kills ? '<p class="machine">Meilleur tueur : ' + esc(top.nom) + ' (' + top.kills + ')</p>' : '') + '</div>' +
+    '<div class="carte"><div class="lbl">Classement des tueurs</div><ol class="classement">' +
+    bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' ☾' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
+}
+
+async function repondreFenetre() {
+  const dc = D.contre_moi; if (!dc) return;
+  const c = await fenetre('<h3>' + esc(dc.tueur) + '</h3><p>prétend t\'avoir éliminé avec la mission :</p><p style="color:var(--os);font-size:18px">' + esc(dc.mission) + '</p>',
+    [{ t: 'Oui, c\'est vrai', v: 'oui', cls: 'plein' }, { t: 'Non, je conteste', v: 'non', cls: 'rouge' }, { t: 'Plus tard', v: null, cls: 'discret' }]);
+  if (c === 'oui') repondre(true); else if (c === 'non') repondre(false);
+}
+
+async function abandonner() {
+  const enJeu = D.etat === 'en_cours';
+  const ok = await fenetre('<h3>' + (enJeu ? 'Abandonner ?' : 'Ne pas jouer ?') + '</h3><p>' + (enJeu ? 'Ton tueur récupère ta cible et ta mission, sans que ça compte comme une élimination. Impossible de revenir en arrière.' : 'Ton nom sera retiré de la partie.') + '</p>',
+    [{ t: enJeu ? 'Oui, j\'abandonne' : 'Oui, je ne joue pas', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]);
+  if (!ok) return;
+  try { const r = await rpc('killer_abandonner', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); } catch (e) { toast('Problème de connexion'); }
+  rafraichir();
 }
 
 async function eliminer() {
@@ -195,10 +209,6 @@ async function accuser() {
 }
 
 async function repondre(oui) {
-  if (!oui) {
-    const s = await fenetre('<h3>Contester ?</h3><p>L\'organisateur tranchera.</p>', [{ t: 'Oui, je conteste', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]);
-    if (!s) return;
-  }
   try { const r = await rpc('killer_repondre', { p_id: moi.id, p_code: moi.code, p_demande: D.contre_moi.id, p_confirme: oui }); if (!r.ok) toast(r.err); } catch (e) { toast('Problème de connexion'); }
   rafraichir();
 }

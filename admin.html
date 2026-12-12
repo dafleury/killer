@@ -3,19 +3,21 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0d0b0b"><title>Killer · organisateur</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=1797111814">
 <style>
 main{max-width:760px}
-.ligne{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--ligne);flex-wrap:wrap}
-.ligne .n{flex:1;min-width:120px;font-size:17px}
-.badge{font-size:12px;padding:3px 8px;border-radius:20px;border:1px solid var(--ligne);color:var(--gris)}
-.badge.ok{border-color:var(--vert);color:var(--vert)} .badge.mort{border-color:var(--rouge);color:var(--rouge2)}
-.mission{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--ligne);padding:6px 0}
+.ligne{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--trait);flex-wrap:wrap}
+.ligne .n{flex:1;min-width:120px;font-family:Fell,Georgia,serif;font-size:20px}
+.badge{font-family:Elite,monospace;font-size:12px;padding:3px 8px;border-radius:20px;border:1px solid var(--trait);color:var(--os2)}
+.badge.ok{border-color:var(--vert);color:var(--vert)} .badge.mort{border-color:var(--sang2);color:var(--sang2)}
+.mission{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--trait);padding:6px 0}
 .mission textarea{flex:1;font-size:15px;min-height:44px;margin:0;resize:vertical}
 .mission.off textarea{opacity:.45}
-.mission label{font-size:13px;color:var(--gris);white-space:nowrap;padding-top:12px}
-.demande{border:1px solid var(--rouge);border-radius:12px;padding:12px;margin:8px 0;background:#2a1214}
+.mission label{font-size:13px;color:var(--os2);white-space:nowrap;padding-top:12px}
+.carte h3{font-size:24px;margin-bottom:8px}
+.ouv{font-family:Elite,monospace;font-size:14px;border-top:1px dashed var(--trait);margin-top:12px;padding-top:10px}
+.ouv input{font-size:15px;width:auto}
+.demande{font-family:Elite,monospace;border:1px solid var(--sang2);border-radius:12px;padding:12px;margin:8px 0;background:rgba(60,14,18,.6)}
 .liens a{color:var(--or);word-break:break-all}
 .ajout{display:flex;gap:8px} .ajout input{margin:0} .ajout .btn{width:auto;margin:0;white-space:nowrap}
 </style>
@@ -25,6 +27,6 @@ main{max-width:760px}
   <div class="sous">Organisateur</div>
   <div id="app"></div>
 </main>
-<script src="commun.js?v=1"></script>
-<script src="admin.js?v=1"></script>
+<script src="commun.js?v=1797111814"></script>
+<script src="admin.js?v=1797111814"></script>
 </body></html>

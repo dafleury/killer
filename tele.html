@@ -2,42 +2,40 @@
 <html lang="fr"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Killer · écran</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌕</text></svg>">
+<link rel="stylesheet" href="style.css?v=1797111814">
 <style>
 html,body{height:100%;overflow:hidden}
-body{font-size:2.2vh}
-.ecran{display:grid;grid-template-columns:1.1fr 1.3fr .8fr;gap:3vh;height:100vh;padding:3vh 3vw;box-sizing:border-box}
+body{--lx:96.5%;--ly:7vh;--lr:3.6vh}
+.ecran{position:relative;z-index:1;display:grid;grid-template-columns:30% 1fr 20%;gap:4vw;height:100vh;padding:6vh 4vw;box-sizing:border-box}
 .col{display:flex;flex-direction:column;min-height:0}
-.col h2{font-size:3.4vh;color:var(--gris);margin-bottom:1.5vh}
-.gros{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;font-size:16vh;line-height:.9;color:var(--rouge)}
-.logo-t{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;letter-spacing:.2em;font-size:7vh;color:var(--rouge)} .logo-t span{color:var(--creme)}
-.puces{display:flex;flex-wrap:wrap;gap:1vh;align-content:flex-start;overflow:hidden}
-.puce{font-size:2.6vh;padding:.8vh 1.6vh;border-radius:3vh;border:2px solid var(--creme)}
-.puce.mort{border-color:var(--ligne);color:var(--ligne);text-decoration:line-through}
-.fil{overflow:hidden;flex:1}
-.ev{padding:1.4vh 0;border-bottom:1px solid var(--ligne);animation:entre .6s}
-.ev .h{color:var(--gris);font-size:1.8vh}
-.ev .t{font-size:2.8vh} .ev .m{color:var(--gris);font-size:2vh;margin-top:.4vh}
-@keyframes entre{from{opacity:0;transform:translateY(-2vh)}}
-.qr{background:#fff;border-radius:2vh;padding:1.5vh;display:inline-block}
-.qr svg{display:block}
-.url{color:var(--gris);font-size:1.8vh;word-break:break-all;margin-top:1vh}
-.flash{position:fixed;inset:0;background:rgba(224,38,47,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9;text-align:center;animation:flash 7s forwards}
-.flash .a{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;font-size:13vh;letter-spacing:.04em;color:#fff;line-height:1}
-.flash .b{font-size:4vh;color:#fff;margin-top:2vh;max-width:80vw}
-@keyframes flash{0%{opacity:0;transform:scale(1.15)}6%{opacity:1;transform:scale(1)}85%{opacity:1}100%{opacity:0;visibility:hidden}}
-.podium{text-align:center}
-.podium .gagnant{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;font-size:11vh;color:var(--or);line-height:1}
+.etaient{font-family:Elite,monospace;color:var(--os2);font-size:3vh;letter-spacing:.15em}
+.nb{font-family:Elite,monospace;font-size:18vh;line-height:1.1;color:var(--sang2);text-shadow:0 0 4vh rgba(163,18,27,.35);margin-top:1vh}
+.nb-l{font-family:Fell,serif;font-size:4.6vh;letter-spacing:.08em}
+.noms{margin-top:3vh;font-family:Elite,monospace;font-size:2.7vh;line-height:1.7;columns:2;column-gap:2vw}
+.noms div{break-inside:avoid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.noms s{color:#5d5a55;text-decoration-color:var(--sang2);text-decoration-thickness:.25vh}
+.carton{border:1px solid var(--trait);outline:1px solid var(--trait);outline-offset:.7vh;padding:3vh 3vh;margin-bottom:3.6vh;text-align:center;background:rgba(14,16,19,.86);animation:entre .7s}
+.carton .h{font-family:Elite,monospace;color:#6c6860;font-size:2vh;margin-bottom:1.2vh;letter-spacing:.2em}
+.carton .t{font-family:Fell,serif;font-size:5.4vh;line-height:1.1}
+.carton .m{font-family:Elite,monospace;color:var(--os2);font-size:2.4vh;margin-top:1.4vh}
+.carton.petit{padding:1.6vh 2.4vh;margin-bottom:2vh;opacity:.75} .carton.petit .t{font-size:3.2vh;color:var(--os2)} .carton.petit .m{font-size:2vh}
+@keyframes entre{from{opacity:0;transform:translateY(-1.5vh)}}
+.logo-t{font-family:Fell,serif;font-size:7.4vh;letter-spacing:.14em;color:var(--sang2);text-align:right;margin-top:12vh;text-shadow:0 0 2vh rgba(163,18,27,.35)}
+.qr{background:var(--os);padding:1.4vh;margin-left:auto;margin-top:auto} .qr svg{display:block}
+.lien{font-family:Elite,monospace;color:var(--os2);font-size:1.8vh;text-align:right;margin-top:1vh}
+.flash{position:fixed;inset:0;background:rgba(5,6,7,.96);display:flex;align-items:center;justify-content:center;z-index:9;animation:flash 8s forwards}
+.flash .carton{min-width:60vw;padding:6vh 8vh;outline-offset:1.2vh}
+.flash .t{font-size:13vh;color:var(--sang2);line-height:1} .flash .s{font-family:Fell,serif;font-size:5vh;margin-top:1vh}
+@keyframes flash{0%{opacity:0}5%{opacity:1}88%{opacity:1}100%{opacity:0;visibility:hidden}}
+.plein{position:fixed;right:1vw;bottom:1vh;color:#3b3a38;font-family:Elite,monospace;font-size:1.5vh;cursor:pointer;background:none;border:none;z-index:3}
 .classement li{font-size:3vh;padding:1.2vh .5vh}
-.plein{position:fixed;right:2vw;bottom:2vh;color:var(--ligne);font-size:1.6vh;cursor:pointer;background:none;border:none}
-body.mode-test::before{position:fixed;top:0;left:0;right:0;z-index:5}
+body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transform:translateX(-50%);background:none;color:var(--or);font-family:Elite,monospace;letter-spacing:.3em;font-size:1.6vh;inset:auto;z-index:4}
 </style>
 </head><body>
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=1"></script>
-<script src="tele.js?v=1"></script>
+<script src="commun.js?v=1797111814"></script>
+<script src="tele.js?v=1797111814"></script>
 </body></html>
