@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Killer · carte</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&display=swap">
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eee;margin:0;padding:20px;color:#111}
+.carte{width:148mm;min-height:105mm;background:#fff;border:2px dashed #999;margin:0 auto;padding:8mm;box-sizing:border-box;display:grid;grid-template-columns:1fr 38mm;gap:6mm}
+.logo{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;letter-spacing:.2em;font-size:26pt;color:#c4141c}
+.nom{font-family:"Oswald",Impact,"Arial Narrow",sans-serif;font-size:30pt;margin:2mm 0 4mm;letter-spacing:.03em}
+.code{font-size:13pt;margin:3mm 0} .code span{display:inline-block;width:9mm;border-bottom:2px solid #111;margin-right:2mm;height:8mm}
+p,li{font-size:9.5pt;line-height:1.35;margin:1.5mm 0} ul{padding-left:4mm;margin:2mm 0}
+.qr svg{width:38mm;height:38mm} .petit{font-size:7.5pt;color:#555;word-break:break-all}
+.outils{text-align:center;margin:16px} .outils input{font-size:16px;padding:8px} .outils button{font-size:16px;padding:8px 14px}
+@media print{body{background:#fff;padding:0}.outils{display:none}.carte{margin:10mm auto}}
+</style>
+</head><body>
+<div class="outils"><input id="n" placeholder="Nom du joueur"> <button onclick="maj()">OK</button> <button onclick="print()">Imprimer</button></div>
+<div class="carte">
+  <div>
+    <div class="logo">KILLER</div>
+    <div class="nom" id="nom">&nbsp;</div>
+    <div class="code">Ton code secret : <span></span><span></span><span></span><span></span></div>
+    <p><b>Pour voir ta cible et ta mission</b> : scanne le QR avec n'importe quel téléphone, choisis ton nom et tape ton code. Appuie sur « Me déconnecter » avant de rendre le téléphone.</p>
+    <ul>
+      <li>Fais réaliser ta mission à ta cible, puis déclare l'élimination : elle confirme, et tu hérites de sa cible et de sa mission.</li>
+      <li>Si tu repères ton tueur, accuse-le. Juste : il est éliminé. Faux : c'est toi. Une seule fois.</li>
+      <li>Garde cette carte cachée !</li>
+    </ul>
+  </div>
+  <div class="qr"><div id="qr"></div><div class="petit" id="url"></div></div>
+</div>
+<script src="qrcode.js"></script>
+<script src="commun.js?v=1"></script>
+<script>
+const U = lien('index.html', 'borne=1');
+document.getElementById('qr').innerHTML = qrSvg(U, '38mm');
+document.getElementById('url').textContent = U.replace(/^https?:\/\//, '');
+function maj() { const v = document.getElementById('n').value.trim(); document.getElementById('nom').textContent = v || ' '; }
+const n0 = PARAMS.get('nom'); if (n0) { document.getElementById('n').value = n0; maj(); }
+</script>
+</body></html>
