@@ -5,13 +5,14 @@ let T = null, dernierEv = null, cle = '';
 const heure = a => new Date(a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
 // pendant la partie, le fil est anonyme (ni nom, ni mission) : seule la fin révèle tout
-const ANONYME = { elimination: 'Quelqu\'un est tombé', accusation_juste: 'Un tueur a été démasqué', accusation_fausse: 'Une accusation ratée a coûté cher', depart: 'Un joueur a quitté la partie' };
+const ANONYME = { retour: 'Quelqu\'un revient d\'entre les morts…', elimination: 'Quelqu\'un est tombé', accusation_juste: 'Un tueur a été démasqué', accusation_fausse: 'Une accusation ratée a coûté cher', depart: 'Un joueur a quitté la partie' };
 function phrase(e) {
   if (!e.victime) return { t: ANONYME[e.type] || 'Il s\'est passé quelque chose…', m: '', s: '' };
   if (e.type === 'elimination') return { t: esc(e.victime) + ' a été éliminé·e' + (e.tueur ? ' par ' + esc(e.tueur) : ''), m: e.mission ? 'Mission : ' + esc(e.mission) : '', s: 'a été éliminé·e' };
   if (e.type === 'accusation_juste') return { t: esc(e.accusateur) + ' a démasqué son tueur : ' + esc(e.victime) + ' est éliminé·e', m: '', s: 'démasqué·e par ' + esc(e.accusateur) };
   if (e.type === 'accusation_fausse') return { t: esc(e.victime) + ' s\'est trompé·e d\'accusation et est éliminé·e', m: e.tueur ? 'Son tueur était ' + esc(e.tueur) : '', s: 's\'est trompé·e d\'accusation' };
   if (e.type === 'depart') return { t: esc(e.victime) + ' quitte la partie', m: '', s: 'quitte la partie' };
+  if (e.type === 'retour') return { t: esc(e.victime) + ' revient en jeu', m: '', s: 'revient en jeu' };
   return { t: esc(e.victime), m: '', s: '' };
 }
 

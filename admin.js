@@ -67,10 +67,11 @@ function dessiner() {
   zone('z-etat', '<div class="carte"><h2 style="font-size:26px">' + ETATS[e] + '</h2>' +
     (e === 'inscription' ? '<p>' + ins.length + ' inscrit' + (ins.length > 1 ? 's' : '') + ' sur ' + js.length + ' noms.</p><button class="btn rouge" data-a="lancer">Lancer la partie</button>' : '') +
     (e === 'en_cours' ? '<p>' + nbViv + ' survivant' + (nbViv > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
+    (e === 'finie' ? '<button class="btn petit" data-a="reprendre">Reprendre la partie (fin par erreur)</button>' : '') +
     (e === 'finie' && A.bilan ? '<p>' + ((A.bilan.vainqueurs || []).length > 1 ? 'Vainqueurs ex æquo : ' : 'Vainqueur : ') + (A.bilan.vainqueurs || []).map(esc).join(', ') + '</p><ol class="classement">' +
       A.bilan.classement.map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol>' : '') +
     (e !== 'finie' ? '<div class="ouv">Ouverture de la chasse : ' + (auSignal(A.ouverture) ? 'à ton signal' : A.ouverture ? new Date(A.ouverture).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'tout de suite') +
-      (A.ouvert ? ' (ouverte)' : ' (verrouillée)') + (A.ouvert ? '' : '<br><button class="btn plein" data-a="ouvrir" style="margin-top:8px">Ouvrir la chasse maintenant</button>') +
+      (A.ouvert ? ' (ouverte)' : ' (verrouillée)') + (A.ouvert ? (e === 'en_cours' ? '<br><button class="btn petit" data-a="au_signal" style="margin-top:8px">Fermer la chasse (pause)</button>' : '') : '<br><button class="btn plein" data-a="ouvrir" style="margin-top:8px">Ouvrir la chasse maintenant</button>') +
       '<details style="margin-top:6px"><summary>Programmer une heure</summary><input type="datetime-local" id="ouv" value="' + (A.ouverture && !auSignal(A.ouverture) ? versLocal(A.ouverture) : '') + '"> ' +
       '<button class="btn petit" data-a="ouverture">Enregistrer</button><button class="btn petit discret" data-a="au_signal">Revenir à « à mon signal »</button></details></div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
@@ -112,13 +113,14 @@ async function clic(ev) {
   if (a === 'lancer') {
     const n = A.joueurs.filter(j => j.inscrit && j.statut === 'vivant').length;  // avant le lancement, les statuts sont visibles
     if (await oui('Lancer la partie ?', n + ' joueurs inscrits. La boucle est tirée au hasard, personne ne la voit. Chacun pourra voir sa mission tout de suite ; les éliminations attendront l\'ouverture de la chasse. Les noms non inscrits restent hors jeu (ils pourront rejoindre en s\'inscrivant).', 'Lancer')) action('lancer');
-  } else if (a === 'terminer') { if (await oui('Terminer la partie ?', 'Le classement sera révélé sur la télé et les téléphones.', 'Terminer')) action('terminer'); }
+  } else if (a === 'terminer') { if (await oui('Terminer la partie ?', 'Le classement est révélé sur la télé et les téléphones. En cas d\'erreur, tu pourras reprendre la partie.', 'Terminer')) action('terminer'); }
   else if (a === 'reinitialiser') {
     if (await oui('Réinitialiser ?', 'Tout le monde redevient vivant, les éliminations et le fil sont effacés. Les inscriptions et les codes sont gardés.', 'Réinitialiser')
       && (TEST || await oui('Vraiment ?', 'C\'est la vraie partie.', 'Oui, réinitialiser'))) action('reinitialiser');
   }
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
-  else if (a === 'au_signal') action('ouverture', null, '2099-01-01T00:00:00Z');
+  else if (a === 'au_signal') { if (A.etat !== 'en_cours' || await oui('Fermer la chasse ?', 'Plus personne ne peut éliminer ni accuser jusqu\'à ce que tu la rouvres. Les cibles et missions restent visibles.', 'Fermer')) action('ouverture', null, '2099-01-01T00:00:00Z'); }
+  else if (a === 'reprendre') { if (await oui('Reprendre la partie ?', 'Elle repart là où elle en était, avec les mêmes cibles.', 'Reprendre')) action('reprendre'); }
   else if (a === 'ouverture') { const v = $('#ouv').value; action('ouverture', null, v ? new Date(v).toISOString() : ''); }
   else if (a === 'ouvrir') { if (await oui('Ouvrir la chasse maintenant ?', 'Les éliminations et les accusations deviennent possibles tout de suite.', 'Ouvrir')) action('ouvrir'); }
   else if (a === 'vider_test') { if (await oui('Vider la partie test ?', 'Tous les joueurs de test sont supprimés.')) action('vider_test'); }
@@ -134,7 +136,15 @@ async function menuJoueur(j) {
   bt.push({ t: 'Renommer', v: 'renommer' });
   if (j.inscrit) bt.push({ t: 'Code oublié (il en recrée un)', v: 'reset_code' });
   bt.push({ t: 'Carte papier', v: 'carte' });
-  if (j.renonce) bt.push({ t: 'Remettre en jeu', v: 'remettre', cls: 'plein' });
+  if (e === 'inscription' && j.renonce) bt.push({ t: 'Remettre en jeu', v: 'remettre', cls: 'plein' });
+  if (e === 'en_cours' && j.inscrit) {
+    // aucune de ces actions ne révèle si le joueur est encore en jeu : la réponse est toujours « Fait »
+    bt.push({ t: 'Remettre en jeu (s\'il n\'y est plus)', v: 'remettre_jeu' });
+    bt.push({ t: 'Rendre un échange de mission', v: 'rendre_echange' });
+    bt.push({ t: 'Lui donner une autre mission', v: 'nouvelle_mission' });
+    bt.push({ t: 'Lui rendre son accusation', v: 'rendre_accusation' });
+    bt.push({ t: 'Débloquer (annuler une déclaration en attente)', v: 'debloquer' });
+  }
   if (e === 'inscription') bt.push({ t: 'Supprimer', v: 'supprimer', cls: 'rouge' });
   if (e === 'en_cours' && j.inscrit && !j.renonce) bt.push({ t: 'Retirer (il ou elle part)', v: 'retirer', cls: 'rouge' });
   bt.push({ t: 'Fermer', v: null, cls: 'discret' });
@@ -144,6 +154,12 @@ async function menuJoueur(j) {
   else if (c === 'carte') window.open(lien('carte.html', 'nom=' + encodeURIComponent(j.nom)), '_blank');
   else if (c === 'supprimer') action('supprimer', j.id);
   else if (c === 'remettre') action('remettre', j.id);
+  else if (c === 'remettre_jeu') {
+    const r = await fenetre('<h3>Remettre ' + esc(j.nom) + ' en jeu ?</h3><p>S\'il n\'est plus en jeu, il revient à une place tirée au hasard, avec une nouvelle cible et une nouvelle mission. S\'il y est encore, rien ne change. Tu ne sauras pas lequel des deux.</p><p>S\'il avait été éliminé par erreur, son tueur peut perdre ce point.</p>',
+      [{ t: 'Remettre et annuler l\'élimination', v: 'annuler', cls: 'rouge' }, { t: 'Remettre (le point reste)', v: 'garder' }, { t: 'Annuler', v: null, cls: 'discret' }]);
+    if (r) { await action('remettre', j.id, r === 'annuler' ? 'annuler' : null); toast('Fait'); }
+  }
+  else if (['rendre_echange', 'nouvelle_mission', 'rendre_accusation', 'debloquer'].includes(c)) { await action(c, j.id); toast('Fait'); }
   else if (c === 'retirer') { if (await fenetre('<h3>Retirer ' + esc(j.nom) + ' ?</h3><p>Son tueur hérite de sa cible et de sa mission. Aucune élimination n\'est comptée.</p>', [{ t: 'Retirer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) action('retirer', j.id); }
 }
 

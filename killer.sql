@@ -561,8 +561,8 @@ begin
     perform killer__sortir(p_id, null, 'depart', null, null);
 
   elsif p_action = 'terminer' then
+    -- la boucle est conservée (invisible), pour pouvoir reprendre en cas de fin par erreur
     update killer_demandes set etat = 'annulee' where partie_id = p_partie and etat in ('attente', 'contestee');
-    update killer_joueurs set cible_id = null, mission_id = null where partie_id = p_partie;
     update killer_parties set etat = 'finie', fini_a = now() where id = p_partie;
 
   elsif p_action = 'reinitialiser' then
@@ -606,10 +606,57 @@ begin
     update killer_parties set ouverture = nullif(p_texte, '')::timestamptz where id = p_partie;
 
   elsif p_action = 'remettre' then
-    -- quelqu'un qui avait dit « je ne jouerai pas » (avant le lancement) revient
-    update killer_joueurs set statut = 'vivant' where id = p_id and partie_id = p_partie and statut = 'parti' and elimine_a is null;
-    if not found then return json_build_object('ok', false, 'err', 'Ce joueur ne peut pas être remis en jeu'); end if;
-    if e = 'en_cours' and (select code from killer_joueurs where id = p_id) is not null then perform killer__inserer(p_id); end if;
+    -- remet en jeu un joueur sorti (renoncement, abandon, élimination par erreur). S'il est déjà en jeu : rien ne change,
+    -- et la réponse est la même, pour que l'organisateur n'apprenne rien. p_texte = 'annuler' : son tueur perd le point.
+    declare r killer_joueurs;
+    begin
+      select * into r from killer_joueurs where id = p_id and partie_id = p_partie;
+      if found and r.statut in ('elimine', 'parti') then
+        if p_texte = 'annuler' and r.elimine_par is not null then
+          update killer_joueurs set kills = greatest(0, kills - 1) where id = r.elimine_par;
+        end if;
+        update killer_joueurs set statut = 'vivant', elimine_par = null, elimine_a = null, cible_id = null, mission_id = null where id = p_id;
+        if e = 'en_cours' and r.code is not null then
+          perform killer__inserer(p_id);
+          if r.elimine_a is not null then insert into killer_evenements (partie_id, type, victime_id) values (p_partie, 'retour', p_id); end if;
+        end if;
+      end if;
+    end;
+  elsif p_action = 'rendre_echange' then
+    update killer_joueurs set echanges = greatest(0, echanges - 1) where id = p_id and partie_id = p_partie;
+  elsif p_action = 'rendre_accusation' then
+    update killer_joueurs set a_accuse = false where id = p_id and partie_id = p_partie;
+  elsif p_action = 'nouvelle_mission' then
+    -- mission changée sans compter comme un échange (sans effet si le joueur n'est plus en jeu)
+    update killer_joueurs j set mission_id = coalesce(killer__piocher(p_partie, j.id, j.cible_id, j.refus || coalesce(j.mission_id, 0)), j.mission_id),
+      refus = j.refus || coalesce(j.mission_id, 0)
+      where j.id = p_id and j.partie_id = p_partie and j.statut = 'vivant' and j.cible_id is not null;
+  elsif p_action = 'debloquer' then
+    -- annule les déclarations en attente qui concernent ce joueur (comme tueur ou comme victime), sans les montrer
+    update killer_demandes set etat = 'annulee' where partie_id = p_partie and etat in ('attente', 'contestee') and (tueur_id = p_id or victime_id = p_id);
+  elsif p_action = 'reprendre' then
+    -- partie terminée trop tôt : on la relance là où elle en était
+    if e <> 'finie' then return json_build_object('ok', false, 'err', 'La partie n''est pas terminée'); end if;
+    update killer_parties set etat = 'en_cours', fini_a = null where id = p_partie;
+    declare x int; a int;
+    begin
+      for x in select id from killer_joueurs where partie_id = p_partie and statut = 'vivant' and code is not null and cible_id is null order by random() loop
+        if exists (select 1 from killer_joueurs where partie_id = p_partie and statut = 'vivant' and cible_id is not null) then
+          perform killer__inserer(x);
+        else
+          select id into a from killer_joueurs where partie_id = p_partie and statut = 'vivant' and code is not null and cible_id is null and id <> x limit 1;
+          if a is not null then
+            update killer_joueurs set cible_id = a where id = x; update killer_joueurs set cible_id = x where id = a;
+            update killer_joueurs set mission_id = killer__piocher(p_partie, x, a, refus) where id = x;
+            update killer_joueurs set mission_id = killer__piocher(p_partie, a, x, refus) where id = a;
+          end if;
+        end if;
+      end loop;
+    end;
+    if (select count(*) from killer_joueurs where partie_id = p_partie and statut = 'vivant' and cible_id is not null) < 2 then
+      update killer_parties set etat = 'finie', fini_a = now() where id = p_partie;
+      return json_build_object('ok', false, 'err', 'Il faut au moins 2 joueurs en jeu : remets d''abord quelqu''un en jeu');
+    end if;
   elsif p_action = 'orga' then
     update killer_parties set orga_joueur_id = p_id where id = p_partie and exists (select 1 from killer_joueurs where id = p_id and partie_id = p_partie);
   elsif p_action = 'mission_ajouter' then
