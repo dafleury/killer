@@ -1,0 +1,21 @@
+# Vérifie que les fonctions du Killer répondent dans Supabase (clé publique uniquement)
+name: Vérification Supabase
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/verif.yml']
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Appels de test
+        run: |
+          U=$(grep -o "https://[a-z0-9]*\.supabase\.co" <(curl -s https://raw.githubusercontent.com/dafleury/killer/main/commun.js) | head -1)
+          K=$(curl -s https://raw.githubusercontent.com/dafleury/killer/main/commun.js | grep -o "eyJ[A-Za-z0-9._-]*" | head -1)
+          for f in killer_noms killer_tele; do
+            echo "== $f"; curl -s -X POST "$U/rest/v1/rpc/$f" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"vraie"}' | head -c 600; echo
+          done
+          echo "== lecture directe d'une table (doit être refusée)"
+          curl -s "$U/rest/v1/killer_joueurs?select=*" -H "apikey: $K" -H "Authorization: Bearer $K" | head -c 300; echo
+          echo "== mauvais code organisateur (doit être refusé)"
+          curl -s -X POST "$U/rest/v1/rpc/killer_admin" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
