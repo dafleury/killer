@@ -64,3 +64,15 @@ body.mode-test main::before{content:"MODE TEST";display:block;font-family:Elite,
 .ma-mission{display:flex;gap:8px;align-items:flex-start;border-bottom:1px dashed var(--trait);padding:8px 0;font-family:Elite,monospace;font-size:15px;line-height:1.4}
 .ma-mission span{flex:1}
 textarea{font-family:Elite,monospace;font-size:16px;resize:vertical}
+#lune{position:fixed;top:calc(34px - 26px);left:calc(92% - 26px);width:52px;height:52px;border-radius:50%;z-index:5;-webkit-tap-highlight-color:transparent}
+.regles p{font-family:Elite,monospace;font-size:14px;line-height:1.5;margin:10px 0}
+details.bon{margin-top:10px}
+.plein-cadre{position:fixed;inset:0;z-index:40;background:rgba(8,9,10,.97);overflow:auto}
+.plein-cadre .pc-in{max-width:640px;margin:0 auto;padding:18px 18px 60px}
+.pc-fermer{float:right}
+.tab{width:100%;border-collapse:collapse;font-family:Elite,monospace;font-size:14px;margin-top:8px}
+.tab th{text-align:left;color:var(--os2);font-weight:400;border-bottom:1px solid var(--trait);padding:6px 4px}
+.tab td{border-bottom:1px dashed var(--trait);padding:8px 4px;vertical-align:top}
+.bq{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--trait);font-family:Elite,monospace;font-size:15px;cursor:pointer}
+.bq input{width:auto;margin-top:3px}
+details.carte summary{cursor:pointer;color:var(--os);font-family:Elite,monospace}

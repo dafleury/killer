@@ -4,28 +4,30 @@
 <meta name="theme-color" content="#0d0b0b"><title>Killer</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
 <link rel="preload" href="fonts/fell.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=1797176863">
+<link rel="stylesheet" href="style.css?v=1797181698">
 </head><body>
 <main>
+  <a id="lune" href="admin.html" aria-label="Organisateur"></a>
   <div class="logo">KILL<span>ER</span></div>
-  <div class="sous">La nuit du 19 décembre</div>
+  <div class="sous" id="sous">&nbsp;</div>
   <div id="app"><p class="centre muted">Chargement…</p></div>
-  <details>
-    <summary>Les règles</summary>
-    <ul>
-      <li>À l'inscription, chacun propose jusqu'à 3 missions. Elles partent dans une boîte commune, et une mission n'est jamais donnée contre celui qui l'a écrite.</li>
-      <li>Au lancement, chacun reçoit une cible et une mission secrètes, et quelqu'un le vise aussi. La mission n'apparaît que tant que tu gardes le doigt appuyé. Ne montre jamais ton écran.</li>
-      <li>Une mission ne te plaît pas ? Tu peux l'échanger, 3 fois au maximum pour toute la partie.</li>
-      <li>La chasse ouvre pendant la soirée, au signal de l'organisateur, et se termine quand il la clôt. Seules comptent les missions réalisées pendant la soirée, après le signal.</li>
-      <li>Mission réussie : appuie sur « J'ai éliminé ma cible ». Elle confirme sur son téléphone, et tu récupères sa cible et sa mission. En cas de désaccord, l'organisateur tranche ; après un refus, il faut attendre 5 minutes avant de redéclarer.</li>
-      <li>Personne ne sait qui est encore en jeu : seul le nombre de survivants est affiché.</li>
-      <li>Si tu penses avoir repéré ton tueur, accuse-le. Juste : il est éliminé et ça compte comme une élimination pour toi. Faux (ou s'il était déjà éliminé) : c'est toi qui es éliminé. Une seule accusation par partie.</li>
-      <li>Si tu abandonnes, ton tueur récupère ta cible et ta mission, sans que ça compte comme une élimination.</li>
-      <li>Les morts ne parlent pas : un joueur éliminé ne révèle ni son tueur ni sa mission avant la fin.</li>
-      <li>À la fin, tout est révélé. Gagne le survivant qui a fait le plus d'éliminations.</li>
-    </ul>
+  <details class="regles" open>
+    <summary>La règle</summary>
+    <p>Inscris-toi et propose trois façons de tuer quelqu'un : lui faire chanter une chanson, te servir un verre, le faire monter sur une chaise…</p>
+    <p>Quand la soirée commence, tu reçois ici le nom de ta victime et la façon de la tuer.</p>
+    <p>Quand tu as réussi, indique-le sur le site : tu récupères alors la victime de ta victime, et sa façon de la tuer. La chasse continue… À la fin, il ne doit en rester qu'un.</p>
+    <p>Mais attention : pendant que tu cherches ta victime, ton tueur rôde. Si tu penses l'avoir démasqué, dis-le… mais si ce n'était pas lui, c'est toi qui meurs !</p>
+    <p>Que tu joues ou pas, que tu sois mort ou toujours à l'affût, reste discret : moins on en sait, mieux c'est.</p>
+    <details class="bon"><summary>Bon à savoir</summary>
+      <ul>
+        <li>Ta victime n'apparaît que tant que tu gardes le doigt appuyé.</li>
+        <li>Tu peux changer 3 fois de façon de tuer.</li>
+        <li>Une seule accusation par partie.</li>
+        <li>Gagne le survivant qui a tué le plus.</li>
+      </ul>
+    </details>
   </details>
 </main>
-<script src="commun.js?v=1797176863"></script>
-<script src="joueur.js?v=1797176863"></script>
+<script src="commun.js?v=1797181698"></script>
+<script src="joueur.js?v=1797181698"></script>
 </body></html>

@@ -1,7 +1,8 @@
 // Killer — page joueur
 const BORNE = PARAMS.has('borne');           // téléphone partagé : rien n'est retenu, déconnexion auto
-const CLE_LS = 'killer_' + PARTIE;
-let moi = null;                                // {id, code, nom}
+const CLE_LS = 'killer2_' + PARTIE;         // v2 : on retient le profil (permanent), plus la ligne de joueur
+let moi = null;                                // {profil, code, nom, id = ligne de joueur dans la partie en cours}
+let editionMissions = false;                   // « Modifier mes façons de tuer »
 let D = null;                                  // dernier état reçu
 let montre = false, enCours = false, dernierActif = Date.now();
 let memo = {};                                 // borne : mémoire vive seulement
@@ -14,8 +15,8 @@ const app = $('#app');
 const ERR = { code: 'Code incorrect', bloque: 'Trop d\'essais : réessaie dans 5 minutes', pas_inscrit: 'Ton code a été réinitialisé : retape ton prénom et choisis-en un nouveau', inconnu: 'Joueur inconnu' };
 
 function deconnecter(msg) {
-  moi = null; D = null; effacer(CLE_LS); effacer(CLE_LS + '_cible'); montre = false;
-  cleRendu = '';
+  moi = null; D = null; effacer(CLE_LS); effacer(CLE_LS + '_cible'); montre = false; editionMissions = false;
+  cleRendu = ''; cleHors = '';
   ecranNoms(msg);
 }
 
@@ -41,7 +42,7 @@ function ecranNoms(msg, nom, erreur, confirmer) {
       try {
         const r = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: nom, p_code: confirmer, p_creer: true });
         if (!r.ok) return ecranNoms(msg, nom, r.err);
-        return connecter(r.id, r.nom, confirmer);
+        return connecter(r.profil, r.nom, confirmer);
       } catch (e) { return ecranNoms(msg, nom, 'Problème de connexion, réessaie'); }
     }
     const n = $('#prenom').value.trim(), c = $('#c1').value.trim();
@@ -49,7 +50,7 @@ function ecranNoms(msg, nom, erreur, confirmer) {
     if (!/^\d{4}$/.test(c)) return ecranNoms(msg, n, 'Le code doit faire 4 chiffres');
     try {
       const r = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: n, p_code: c, p_creer: false });
-      if (r.ok) return connecter(r.id, r.nom, c);
+      if (r.ok) return connecter(r.profil, r.nom, c);
       if (r.err === 'nouveau') return ecranNoms(msg, r.nom, null, c);
       if (r.err === 'pris') return ecranNoms(msg, n, 'Code incorrect pour « ' + r.nom + ' ». Si ce n\'est pas toi, ajoute l\'initiale de ton nom (ex. : ' + r.nom + ' M.).');
       return ecranNoms(msg, n, r.err);
@@ -63,17 +64,16 @@ function ecranNoms(msg, nom, erreur, confirmer) {
     rpc('killer_noms', { p_partie: PARTIE }).then(r => {
       tq.innerHTML += (r.joueurs || []).filter(j => j.inscrit).map(j => '<option value="' + j.id + '">' + esc(j.nom) + '</option>').join('');
     }).catch(() => {});
-    tq.onchange = () => { if (!tq.value) return; const o = tq.selectedOptions[0]; connecter(+tq.value, o.textContent, '0000'); };
+    tq.onchange = () => { if (!tq.value) return; const o = tq.selectedOptions[0]; connecterDirect(+tq.value, o.textContent); };
   }
 }
 
-async function connecter(id, nom, code) {
-  try {
-    const r = await rpc('killer_moi', { p_id: id, p_code: code });
-    if (!r.ok) return ecranNoms(null, nom, ERR[r.err] || r.err);
-    moi = { id, code, nom }; ecrire(CLE_LS, moi); recu(r);
-  } catch (e) { toast('Problème de connexion'); }
+async function connecter(profil, nom, code) {
+  moi = { profil, code, nom }; ecrire(CLE_LS, moi);
+  enCours = false; await rafraichir();
 }
+// test : « jouer en tant que » un faux joueur (directement par sa ligne de joueur)
+function connecterDirect(id, nom) { moi = { id, code: '0000', nom, direct: true }; ecrire(CLE_LS, moi); enCours = false; rafraichir(); }
 
 // ---------- Rafraîchissement ----------
 async function rafraichir() {
@@ -81,11 +81,37 @@ async function rafraichir() {
   if (BORNE && Date.now() - dernierActif > 60000) return deconnecter('Déconnecté·e automatiquement.');
   enCours = true;
   try {
-    const r = await rpc('killer_moi', { p_id: moi.id, p_code: moi.code });
-    if (!r.ok) { if (r.err === 'code' || r.err === 'pas_inscrit' || r.err === 'inconnu') deconnecter(ERR[r.err]); }
-    else recu(r);
+    if (moi.direct) {
+      const r = await rpc('killer_moi', { p_id: moi.id, p_code: moi.code });
+      if (!r.ok) deconnecter(ERR[r.err] || r.err); else recu(r);
+    } else {
+      const a = await rpc('killer_accueil', { p_partie: PARTIE, p_profil: moi.profil, p_code: moi.code });
+      if (!a.ok) { if (['code', 'pas_inscrit', 'inconnu'].includes(a.err)) deconnecter(ERR[a.err]); }
+      else if (!a.partie || !a.joueur || a.renonce || !a.moi || !a.moi.ok) { D = null; ecranHorsPartie(a); const so = $('#sous'); if (so) so.textContent = a.partie ? a.partie.nom : ''; }
+      else { moi.id = a.joueur; recu(a.moi); }
+      const so = $('#sous'); if (so) so.textContent = a.partie ? a.partie.nom : '';
+    }
   } catch (e) { /* réseau : on réessaie au prochain tour */ }
   enCours = false;
+}
+
+// Connecté, mais pas (ou plus) dans la partie en cours
+let cleHors = '';
+function ecranHorsPartie(a) {
+  const k = JSON.stringify(a); if (k === cleHors && app.querySelector('#sortir')) return; cleHors = k; cleRendu = '';
+  const p = a.partie;
+  let h = '<div class="qui">' + esc(a.nom) + '</div>';
+  if (!p) h += '<div class="carte centre"><p class="machine">Pas de partie en ce moment.<br>Tu seras prévenu de la prochaine.</p></div>';
+  else if (p.etat === 'finie') h += '<div class="carte centre"><p class="machine">La partie « ' + esc(p.nom) + ' » est terminée.</p></div>';
+  else h += '<div class="carte centre"><div class="lbl">' + (p.etat === 'en_cours' ? 'Partie en cours' : 'Nouvelle partie') + '</div><div class="grand">' + esc(p.nom) + '</div>' +
+    '<button class="btn rouge" id="participer">' + (p.etat === 'en_cours' ? 'Rejoindre la partie en cours' : 'Je participe') + '</button></div>';
+  h += '<div class="centre"><button class="mini" id="sortir" style="display:inline-block">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
+  app.innerHTML = h;
+  if ($('#participer')) $('#participer').onclick = async () => {
+    try { const r = await rpc('killer_participer', { p_partie: PARTIE, p_profil: moi.profil, p_code: moi.code }); if (!r.ok) toast(r.err); } catch (e) { toast('Problème de connexion'); }
+    cleHors = ''; rafraichir();
+  };
+  $('#sortir').onclick = () => deconnecter();
 }
 
 function recu(r) {
@@ -106,7 +132,7 @@ const FMT = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR', {
 let cleRendu = '';
 function dessiner() {
   const r = D; if (!r) return;
-  const cle = JSON.stringify(r) + montre;
+  const cle = JSON.stringify(r) + montre + editionMissions;
   if (cle === cleRendu && app.querySelector('#sortir')) return;   // rien n'a changé : on ne redessine pas
   cleRendu = cle;
   const tete = '<div class="qui">' + esc(r.nom) + '</div>';
@@ -116,14 +142,22 @@ function dessiner() {
     h = tete + '<div class="carte centre"><p class="machine">Tu as indiqué que tu ne jouerais pas. Changé d\'avis ? Préviens David.</p></div>';
   } else if (r.etat === 'inscription') {
     const mm = r.mes_missions || [];
-    h = tete + '<div class="reste">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' · lancement vendredi</div>' +
-      '<div class="carte"><div class="lbl">Tes façons de tuer · ' + mm.length + '/3</div>' +
-      '<p class="machine" style="font-size:14px;line-height:1.45;margin:8px 0">Propose jusqu\'à 3 missions : une action à faire faire à quelqu\'un sans qu\'il se méfie, réalisable par un enfant, pendant la soirée. Elles partent dans la boîte du tirage au sort, et personne ne verra qui les a écrites. Tu ne les recevras jamais contre toi.</p>' +
-      mm.map(m => '<div class="ma-mission"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-modif="' + m.id + '">modifier</button></div>').join('') +
-      (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Lui faire…"></textarea><button class="btn plein" id="ajout-mission">Ajouter à la boîte</button>' : '') +
-      '<details style="margin-top:10px"><summary>Besoin d\'idées ?</summary><ul>' + EXEMPLES.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details></div>' +
-      '<p class="machine muted centre" style="font-size:13px">Vendredi, tu recevras un e-mail : ta cible et ta mission apparaîtront ici.</p>' +
-      '<button class="mini" id="abandon">Je ne jouerai pas</button>';
+    if (mm.length >= 3 && !editionMissions) {
+      h = tete + '<div class="carte centre"><div class="grand">Inscription validée</div>' +
+        '<p class="machine" style="line-height:1.5">Quand la soirée commencera, tu trouveras ici le nom de ta victime et la façon de la tuer.</p>' +
+        '<div class="lbl" style="margin-top:12px">Tes façons de tuer</div>' + mm.map(m => '<p class="machine" style="margin:6px 0">' + esc(m.texte) + '</p>').join('') +
+        '<button class="btn" id="modifier">Modifier mes façons de tuer</button></div>' +
+        '<p class="machine muted centre" style="font-size:13px">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' pour l\'instant.</p>' +
+        '<button class="mini" id="abandon">Finalement, je ne joue pas</button>';
+    } else {
+      h = tete + '<div class="carte"><div class="lbl">Tes façons de tuer · ' + mm.length + '/3</div>' +
+        '<p class="machine" style="font-size:14px;line-height:1.45;margin:8px 0">Propose 3 façons de tuer quelqu\'un : une chose à lui faire faire sans qu\'il se méfie, faisable par un enfant.</p>' +
+        mm.map(m => '<div class="ma-mission"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-modif="' + m.id + '">modifier</button></div>').join('') +
+        (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Ex. : lui faire chanter une chanson"></textarea><button class="btn plein" id="ajout-mission">Ajouter</button>' : '') +
+        '<details style="margin-top:10px"><summary>Besoin d\'idées ?</summary><ul>' + EXEMPLES.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details>' +
+        (mm.length >= 3 ? '<button class="btn rouge" id="fini-modif">C\'est bon</button>' : '') + '</div>' +
+        '<button class="mini" id="abandon">Finalement, je ne joue pas</button>';
+    }
   } else if (r.etat === 'finie') {
     h = tete + bilanHtml(r) + victimes;
   } else if (r.statut !== 'vivant') {
@@ -137,16 +171,16 @@ function dessiner() {
     h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
       (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Quelqu\'un prétend t\'avoir eu.<span>Appuie pour voir qui</span></button>' : '') +
       (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
-      (r.nouvelle ? '<div class="nouvelle">— nouvelle ' + (r.nouvelle === 'mission' ? 'mission' : 'cible') + ' —</div>' : '') +
+      (r.nouvelle ? '<div class="nouvelle">— ' + (r.nouvelle === 'mission' ? 'nouvelle façon de tuer' : 'nouvelle victime') + ' —</div>' : '') +
       '<div class="carte mission-carte">' + (montre
-        ? '<div class="lbl">Ta cible</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">Ta mission</div><div class="mission">' + esc(r.mission) + '</div>' +
+        ? '<div class="lbl">Ta victime</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">La façon de la tuer</div><div class="mission">' + esc(r.mission) + '</div>' +
           '<div class="lbl" style="margin-top:12px;opacity:.6">relâche pour cacher</div>'
-        : '<div class="lbl">Ta mission actuelle</div><button class="tenir" id="tenir">Garde le doigt appuyé pour voir</button>') + '</div>' +
-      (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="mini" id="echange" style="margin-top:-4px">Échanger ma mission (' + r.echanges_restants + ' restant' + (r.echanges_restants > 1 ? 's' : '') + ')</button>' : '') +
+        : '<div class="lbl">Ta victime</div><button class="tenir" id="tenir">Garde le doigt appuyé pour voir</button>') + '</div>' +
+      (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="mini" id="echange" style="margin-top:-4px">Changer de façon de tuer (' + r.echanges_restants + ' restant' + (r.echanges_restants > 1 ? 's' : '') + ')</button>' : '') +
       (md && md.etat === 'attente' ? '<p class="etat">En attente : ' + esc(md.victime) + ' doit confirmer sur son téléphone.</p>' : '') +
       (md && md.etat === 'contestee' ? '<p class="etat">' + esc(md.victime) + ' conteste. L\'organisateur va trancher.</p>' : '') +
-      (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta cible ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
-      '<button class="btn rouge" id="tue" ' + (bloque || (md && md.etat !== 'refusee') ? 'disabled' : '') + '>J\'ai éliminé ma cible</button>' +
+      (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta victime ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
+      '<button class="btn rouge" id="tue" ' + (bloque || (md && md.etat !== 'refusee') ? 'disabled' : '') + '>J\'ai tué ma victime</button>' +
       (r.a_accuse ? '<p class="machine muted centre">Tu as déjà utilisé ton accusation.</p>' : '<button class="btn" id="accuse" ' + (bloque ? 'disabled' : '') + '>Accuser mon tueur</button>') +
       (!r.ouvert && r.ouverture ? '<div class="verrou">' + (auSignal(r.ouverture) ? 'La chasse ouvrira pendant la soirée, au signal de l\'organisateur.' : 'La chasse ouvre ' + esc(FMT(r.ouverture)) + '.') + '<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
       victimes + '<button class="mini" id="abandon">Abandonner la partie</button>';
@@ -166,9 +200,11 @@ function dessiner() {
   if (b('accuse')) b('accuse').onclick = accuser;
   if (b('abandon')) b('abandon').onclick = abandonner;
   if (b('echange')) b('echange').onclick = echanger;
+  if (b('modifier')) b('modifier').onclick = () => { editionMissions = true; cleRendu = ''; dessiner(); };
+  if (b('fini-modif')) b('fini-modif').onclick = () => { editionMissions = false; cleRendu = ''; dessiner(); };
   if (b('ajout-mission')) b('ajout-mission').onclick = async () => {
     const t = b('nv-mission').value.trim(); if (!t) return;
-    try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: t }); if (!x.ok) toast(x.err); else toast('Ajoutée à la boîte'); } catch (e) { toast('Problème de connexion'); }
+    try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: t }); if (!x.ok) toast(x.err); else toast('Ajoutée'); } catch (e) { toast('Problème de connexion'); }
     rafraichir();
   };
   app.querySelectorAll('[data-modif]').forEach(x => x.onclick = () => modifierMission(+x.dataset.modif));
@@ -198,11 +234,11 @@ async function repondreFenetre() {
   if (c === 'oui') repondre(true); else if (c === 'non') repondre(false);
 }
 
-const EXEMPLES = ['Lui faire tenir un meeple', 'Trinquer avec lui ou elle', 'Lui faire dire « échec et mat »', 'Lui faire te servir à boire', 'Lui faire lancer un dé que tu lui tends', 'Lui faire te raconter une blague'];
+const EXEMPLES = ['Lui faire chanter une chanson', 'Lui faire te servir un verre', 'Le faire monter sur une chaise', 'Lui faire tenir un meeple', 'Lui faire dire « échec et mat »', 'Lui faire te raconter une blague'];
 
 async function modifierMission(id) {
   const m = (D.mes_missions || []).find(x => x.id === id); if (!m) return;
-  const t = await fenetre('<h3>Ta mission</h3><textarea rows="3" maxlength="200" style="font-family:Elite,monospace;font-size:16px">' + esc(m.texte) + '</textarea>',
+  const t = await fenetre('<h3>Ta façon de tuer</h3><textarea rows="3" maxlength="200" style="font-family:Elite,monospace;font-size:16px">' + esc(m.texte) + '</textarea>',
     [{ t: 'Enregistrer', v: 'champ', cls: 'plein' }, { t: 'Supprimer', v: '__suppr', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]);
   if (t == null) return;
   try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: id, p_texte: t === '__suppr' ? '' : t }); if (!x.ok) toast(x.err); } catch (e) { toast('Problème de connexion'); }
@@ -211,10 +247,10 @@ async function modifierMission(id) {
 
 async function echanger() {
   const n = D.echanges_restants;
-  const ok = await fenetre('<h3>Échanger ta mission ?</h3><p>Tu en tires une autre au hasard dans la boîte. Il te restera ' + (n - 1) + ' échange' + (n - 1 > 1 ? 's' : '') + ' pour toute la partie.</p>',
+  const ok = await fenetre('<h3>Changer de façon de tuer ?</h3><p>Tu en tires une autre au hasard. Il te restera ' + (n - 1) + ' échange' + (n - 1 > 1 ? 's' : '') + ' pour toute la partie.</p>',
     [{ t: 'Échanger', v: true, cls: 'plein' }, { t: 'Annuler', v: false, cls: 'discret' }]);
   if (!ok) return;
-  try { const r = await rpc('killer_echanger', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); else toast('Nouvelle mission : garde le doigt appuyé pour la voir'); } catch (e) { toast('Problème de connexion'); }
+  try { const r = await rpc('killer_echanger', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); else toast('Nouvelle façon de tuer : garde le doigt appuyé pour la voir'); } catch (e) { toast('Problème de connexion'); }
   rafraichir();
 }
 
@@ -228,7 +264,7 @@ async function abandonner() {
 }
 
 async function eliminer() {
-  const ok = await fenetre('<h3>Mission réussie ?</h3><p>' + esc(D.cible) + ' va devoir confirmer sur son téléphone.</p>',
+  const ok = await fenetre('<h3>Tu l\'as eu ?</h3><p>' + esc(D.cible) + ' va devoir confirmer sur son téléphone.</p>',
     [{ t: 'Oui, je l\'ai eu·e', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]);
   if (!ok) return;
   try { const r = await rpc('killer_eliminer', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); } catch (e) { toast('Problème de connexion'); }
@@ -258,6 +294,8 @@ async function repondre(oui) {
 }
 
 // ---------- Démarrage ----------
+// l'accès organisateur est caché dans la lune
+{ const l = $('#lune'); if (l) l.href = lien('admin.html'); }
 ['click', 'touchstart', 'keydown'].forEach(ev => document.addEventListener(ev, () => { dernierActif = Date.now(); }, { passive: true }));
 document.addEventListener('visibilitychange', () => { if (document.hidden && montre) { montre = false; dessiner(); } else rafraichir(); });
 moi = lire(CLE_LS);

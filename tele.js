@@ -28,11 +28,17 @@ function dessiner() {
   const qr = taille => '<div class="qr">' + qrSvg(URLJ, taille) + '</div>';
   const cartons = n => t.fil.slice(0, n).map((e, i) => { const p = phrase(e);
     return '<div class="carton' + (i ? ' petit' : '') + '">' + (i ? '' : '<div class="h">— ' + heure(e.a) + ' —</div>') + '<div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '') + '</div>'; }).join('');
+  if (t.etat === 'aucune') {
+    app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col" style="justify-content:center"><div class="logo-t" style="text-align:left;margin-top:0;font-size:12vh">KILLER</div>' +
+      '<div class="etaient" style="margin-top:3vh">La prochaine partie se prépare…</div></div>' +
+      '<div class="col" style="align-items:center;justify-content:center">' + qr('40vh') + '<div class="lien">' + esc(URLJ) + '</div></div></div>';
+    return;
+  }
   if (t.etat === 'inscription') {
     app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col"><div class="logo-t" style="text-align:left;margin-top:0;font-size:10vh">KILLER</div>' +
-      '<div class="etaient" style="margin:2vh 0 5vh">La nuit du 19 décembre</div>' +
+      '<div class="etaient" style="margin:2vh 0 5vh">' + esc(t.nom || '') + '</div>' +
       '<div class="carton" style="text-align:left"><div class="t" style="font-size:4.4vh">Scanne le code, choisis ton nom et un code secret.</div></div>' +
-      '<div class="etaient">Inscrits · ' + t.inscrits.length + ' &nbsp;·&nbsp; ' + t.nb_missions + ' missions dans la boîte</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
+      '<div class="etaient">Inscrits · ' + t.inscrits.length + ' &nbsp;·&nbsp; ' + t.nb_missions + ' façons de tuer proposées</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
       '<div class="col" style="align-items:center;justify-content:center"><div class="qr" style="margin:0">' + qrSvg(URLJ, '56vh') + '</div><div class="lien" style="text-align:center">' + esc(URLJ) + '</div></div></div>';
     return;
   }

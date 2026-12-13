@@ -6,7 +6,7 @@ const app = $('#app');
 const ETATS = { inscription: 'Inscriptions ouvertes', en_cours: 'Partie en cours', finie: 'Partie terminée' };
 
 function ecranCode(err) {
-  app.innerHTML = '<div class="carte"><p>Code organisateur</p><input id="c" type="password" autocomplete="current-password">' +
+  app.innerHTML = '<div class="carte"><p class="lbl">Mot de passe organisateur</p><input id="c" type="password" autocomplete="current-password">' +
     (err ? '<p class="etat rouge">' + esc(err) + '</p>' : '') + '<button class="btn rouge" id="ok">Entrer</button></div>' +
     '<p class="centre"><a class="muted" href="' + (TEST ? 'admin.html' : 'admin.html?test=1') + '">' + (TEST ? 'Aller à la vraie partie' : 'Aller à la partie test') + '</a></p>';
   $('#c').focus();
@@ -20,17 +20,130 @@ async function charger() {
   try {
     const r = await rpc('killer_admin', { p_partie: PARTIE, p_code: code });
     enCours = false;
-    if (!r.ok) { code = null; try { sessionStorage.removeItem(CLE_SS); } catch (e) {} ecranCode(r.err === 'bloque' ? 'Trop d\'essais : attends 5 minutes' : 'Code incorrect'); return r; }
-    A = r; dessiner(); return r;
+    if (!r.ok) { code = null; try { sessionStorage.removeItem(CLE_SS); } catch (e) {} ecranCode(r.err === 'bloque' ? 'Trop d\'essais : attends 5 minutes' : 'Mot de passe incorrect'); return r; }
+    A = Object.assign({}, r.vue || {}, { partie: r.partie, profils: r.profils, nb_archives: r.nb_archives }); dessiner(); return r;
   } catch (e) { enCours = false; toast('Problème de connexion'); }
 }
 
 async function action(nom, id, texte) {
+  let r = null;
   try {
-    const r = await rpc('killer_admin_action', { p_partie: PARTIE, p_code: code, p_action: nom, p_id: id == null ? null : id, p_texte: texte == null ? null : texte });
+    r = await rpc('killer_admin_action', { p_partie: PARTIE, p_code: code, p_action: nom, p_id: id == null ? null : id, p_texte: texte == null ? null : texte });
     if (!r.ok) toast(r.err);
   } catch (e) { toast(e.message || 'Problème de connexion'); }
-  await charger(); setTimeout(charger, 600);
+  enCours = false; await charger(); setTimeout(charger, 600);
+  return r;
+}
+
+// ---------- Écrans plein cadre (archives, historique, banque) ----------
+function plein(html) {
+  const f = document.createElement('div'); f.className = 'plein-cadre';
+  f.innerHTML = '<div class="pc-in"><button class="btn petit discret pc-fermer">Fermer ✕</button>' + html + '</div>';
+  f.querySelector('.pc-fermer').onclick = () => f.remove();
+  document.body.appendChild(f); return f;
+}
+const dateFr = d => d ? new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+
+async function voirArchives() {
+  const r = await rpc('killer_admin_archives', { p_partie: PARTIE, p_code: code }).catch(() => null);
+  if (!r || !r.ok) return toast('Problème de connexion');
+  const f = plein('<h2 style="font-size:30px">Les parties</h2>' + (r.parties.length ? r.parties.map(p =>
+    '<div class="ligne" data-p="' + esc(p.id) + '" style="cursor:pointer"><span class="n">' + esc(p.nom) + '<br><span class="machine muted" style="font-size:13px">' + dateFr(p.cree_a) + ' · ' + p.nb + ' joueurs' +
+    (p.vainqueurs && p.vainqueurs.length ? ' · vainqueur : ' + p.vainqueurs.map(esc).join(', ') : '') + '</span></span><span class="badge">' + (p.archivee ? 'archivée' : ETATS[p.etat] || p.etat) + '</span></div>').join('')
+    : '<p class="machine muted">Aucune partie.</p>') +
+    '<h2 style="font-size:30px;margin-top:26px">Les joueurs</h2><p class="machine muted" style="font-size:13px">Parties terminées uniquement.</p><div id="pc-prof">Chargement…</div>');
+  f.querySelectorAll('[data-p]').forEach(x => x.onclick = () => voirPartie(x.dataset.p));
+  const pr = await rpc('killer_admin_profils', { p_partie: PARTIE, p_code: code }).catch(() => null);
+  const z = f.querySelector('#pc-prof'); if (!pr || !pr.ok) { z.textContent = 'Problème de connexion'; return; }
+  z.innerHTML = '<table class="tab"><tr><th>Joueur</th><th>Parties</th><th>Tués</th><th>Victoires</th></tr>' + pr.profils.map((p, i) =>
+    '<tr data-i="' + i + '" style="cursor:pointer"><td>' + esc(p.nom) + '</td><td>' + p.parties + '</td><td>' + p.kills + '</td><td>' + p.victoires + '</td></tr>').join('') + '</table>';
+  z.querySelectorAll('[data-i]').forEach(x => x.onclick = () => {
+    const p = pr.profils[+x.dataset.i];
+    plein('<h2 style="font-size:30px">' + esc(p.nom) + '</h2><p class="machine">' + p.parties + ' partie(s) · ' + p.kills + ' victime(s) · ' + p.victoires + ' victoire(s)</p>' +
+      (p.detail.length ? p.detail.map(d => '<div class="carte"><div class="lbl">' + esc(d.partie) + ' · ' + dateFr(d.date) + '</div><p class="machine">' +
+        (d.statut === 'vivant' ? 'Survivant' : d.statut === 'parti' ? 'A quitté la partie' : 'Tué par ' + esc(d.tue_par || '?')) + ' · ' + d.kills + ' victime(s)' +
+        (d.victimes.length ? ' : ' + d.victimes.map(esc).join(', ') : '') + '</p></div>').join('') : '<p class="machine muted">Aucune partie terminée.</p>'));
+  });
+}
+
+async function voirPartie(id) {
+  const r = await rpc('killer_admin_partie', { p_partie: PARTIE, p_code: code, p_id: id }).catch(() => null);
+  if (!r) return toast('Problème de connexion'); if (!r.ok) return toast(r.err);
+  const b = r.bilan || {}, v = b.vainqueurs || [];
+  const phr = e => e.type === 'elimination' ? esc(e.victime) + ' tué par ' + esc(e.tueur) + (e.mission ? ' — ' + esc(e.mission) : '')
+    : e.type === 'accusation_juste' ? esc(e.accusateur) + ' démasque son tueur ' + esc(e.victime) : e.type === 'accusation_fausse' ? esc(e.victime) + ' accuse à tort' + (e.tueur ? ' (son tueur : ' + esc(e.tueur) + ')' : '')
+    : e.type === 'depart' ? esc(e.victime) + ' quitte la partie' : e.type === 'retour' ? esc(e.victime) + ' revient en jeu' : esc(e.victime);
+  plein('<h2 style="font-size:30px">' + esc(r.nom) + '</h2><p class="machine muted">' + dateFr(r.cree_a) + '</p>' +
+    (v.length ? '<p class="machine">' + (v.length > 1 ? 'Vainqueurs : ' : 'Vainqueur : ') + v.map(esc).join(', ') + '</p>' : '') +
+    '<table class="tab"><tr><th>Joueur</th><th>Tués</th><th>Sort</th></tr>' + r.joueurs.map(j => '<tr><td>' + esc(j.nom) + '<br><span class="muted" style="font-size:12px">' +
+      (j.victimes.length ? 'a tué ' + j.victimes.map(esc).join(', ') : '') + '</span></td><td>' + j.kills + '</td><td>' +
+      (j.statut === 'vivant' ? 'survivant' : j.statut === 'parti' ? 'parti' : 'tué par ' + esc(j.tue_par || '?')) + '</td></tr>').join('') + '</table>' +
+    '<h3 style="margin-top:20px">Le récit</h3>' + r.fil.slice().reverse().map(e => '<p class="machine" style="font-size:14px;margin:6px 0"><span class="muted">' +
+      new Date(e.a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</span> ' + phr(e) + '</p>').join('') +
+    '<h3 style="margin-top:20px">Les façons de tuer proposées</h3>' + r.joueurs.filter(j => j.missions.length).map(j => '<p class="machine" style="font-size:14px"><b>' + esc(j.nom) + '</b> : ' + j.missions.map(esc).join(' · ') + '</p>').join(''));
+}
+
+async function voirBanque() {
+  const r = await rpc('killer_admin_banque', { p_partie: PARTIE, p_code: code }).catch(() => null);
+  if (!r || !r.ok) return toast('Problème de connexion');
+  if (!r.missions.length) return toast('Aucune mission dans les parties précédentes');
+  const groupes = {}; r.missions.forEach(m => { (groupes[m.partie] = groupes[m.partie] || []).push(m); });
+  const f = plein('<h2 style="font-size:30px">Reprendre des façons de tuer</h2>' +
+    (A.orga ? '<p class="etat">Tu joues sous le nom ' + esc(A.orga.nom) + ' : celles que tu coches ne pourront jamais servir contre toi.</p>' : '') +
+    '<p><button class="btn petit" id="bq-tout">Tout cocher</button><button class="btn petit discret" id="bq-rien">Tout décocher</button></p>' +
+    Object.keys(groupes).map(g => '<div class="lbl" style="margin-top:14px">' + esc(g) + '</div>' + groupes[g].map(m =>
+      '<label class="bq"><input type="checkbox" value="' + m.id + '"> <span>' + esc(m.texte) + ' <span class="muted">(' + esc(m.auteur || '?') + ')</span></span></label>').join('')).join('') +
+    '<button class="btn rouge" id="bq-ok" style="position:sticky;bottom:0">Ajouter la sélection</button>');
+  const cases = () => [...f.querySelectorAll('input[type=checkbox]')];
+  f.querySelector('#bq-tout').onclick = () => cases().forEach(c => { c.checked = true; });
+  f.querySelector('#bq-rien').onclick = () => cases().forEach(c => { c.checked = false; });
+  f.querySelector('#bq-ok').onclick = async () => {
+    const ids = cases().filter(c => c.checked).map(c => c.value); if (!ids.length) return toast('Rien de coché');
+    await action('banque', null, ids.join(',')); f.remove(); toast(ids.length + ' façon(s) de tuer ajoutée(s)');
+  };
+}
+
+// ---------- Créer une partie ----------
+async function creerPartie() {
+  const opts = '<option value="">Je ne joue pas</option>' + (A.profils || []).map(p => '<option value="' + p.id + '">' + esc(p.nom) + '</option>').join('') + '<option value="__nouveau">Un autre nom…</option>';
+  const f = plein('<h2 style="font-size:30px">Nouvelle partie</h2>' +
+    (A.partie && A.partie.etat === 'finie' ? '<p class="etat">La partie « ' + esc(A.partie.nom) + ' » sera archivée : tout est conservé.</p>' : '') +
+    '<div class="lbl">Nom de la partie</div><input id="cp-nom" maxlength="80" placeholder="Ex. : Réveillon 2026">' +
+    '<div class="lbl" style="margin-top:12px">Tu joues ?</div><select id="cp-orga">' + opts + '</select>' +
+    '<input id="cp-autre" placeholder="Ton prénom de joueur" style="display:none">' +
+    '<p class="machine muted" style="font-size:13px">Si tu joues, les façons de tuer que tu liras ici ne pourront jamais servir contre toi.</p>' +
+    '<button class="btn rouge" id="cp-ok">Créer la partie</button>');
+  const sel = f.querySelector('#cp-orga'), autre = f.querySelector('#cp-autre');
+  sel.onchange = () => { autre.style.display = sel.value === '__nouveau' ? 'block' : 'none'; };
+  f.querySelector('#cp-ok').onclick = async () => {
+    const nom = f.querySelector('#cp-nom').value.trim(); if (!nom) return toast('Donne un nom à la partie');
+    const r = await action('creer_partie', sel.value && sel.value !== '__nouveau' ? +sel.value : null, nom);
+    if (!r || !r.ok) return;
+    if (sel.value === '__nouveau' && autre.value.trim()) await action('orga_nom', null, autre.value.trim());
+    f.remove(); toast('Partie créée : inscriptions ouvertes');
+    voirBanque();
+  };
+}
+
+function dessinerSansPartie() {
+  cles = {};
+  app.innerHTML = '<div class="carte centre"><h2 style="font-size:26px">Pas de partie en cours</h2><button class="btn rouge" id="sp-creer">Créer une partie</button>' +
+    '<button class="btn" id="sp-arch">Parties et joueurs</button></div>' + reglagesHtml();
+  $('#sp-creer').onclick = creerPartie; $('#sp-arch').onclick = voirArchives; brancherReglages();
+}
+function reglagesHtml() {
+  return '<details class="carte"><summary>Réglages</summary><div class="lbl" style="margin-top:10px">Nouveau mot de passe organisateur</div><input id="mdp1" type="password" autocomplete="new-password">' +
+    '<button class="btn petit" id="mdp-ok">Changer</button>' +
+    '<p class="centre"><a class="muted" href="' + (TEST ? 'admin.html' : 'admin.html?test=1') + '">' + (TEST ? 'Aller aux vraies parties' : 'Aller à l\'espace de test') + '</a></p>' +
+    '<p class="centre"><button class="btn petit discret" id="quitter">Se déconnecter</button></p></details>';
+}
+function brancherReglages() {
+  $('#mdp-ok').onclick = async () => {
+    const v = $('#mdp1').value; if (v.length < 4) return toast('Au moins 4 caractères');
+    const r = await action('mdp', null, v);
+    if (r && r.ok) { code = v; try { sessionStorage.setItem(CLE_SS, code); } catch (e) {} toast('Mot de passe changé'); $('#mdp1').value = ''; }
+  };
+  $('#quitter').onclick = () => { code = null; try { sessionStorage.removeItem(CLE_SS); } catch (e) {} ecranCode(); };
 }
 
 let cles = {};
@@ -42,28 +155,37 @@ function zone(id, html) {   // ne redessine une zone que si elle a changé, et j
 }
 
 function dessiner() {
+  if (!A.partie) return dessinerSansPartie();
   if (!document.getElementById('z-etat')) {
     cles = {};
-    app.innerHTML = '<div id="z-etat"></div><div id="z-dem"></div><div class="carte"><h3>Joueurs</h3><div id="z-j"></div>' +
+    app.innerHTML = '<div id="z-tete"></div><div id="z-etat"></div><div id="z-dem"></div><div class="carte"><h3>Joueurs</h3><div id="z-j"></div>' +
       '<div class="ajout" style="margin-top:12px"><input id="nouveau" placeholder="Ajouter un joueur"><button class="btn petit plein" id="ajouter">Ajouter</button></div></div>' +
-      '<div class="carte"><h3>Missions</h3><div id="z-mt"></div><p class="muted machine" style="font-size:13px">Tu ne vois que tes propres missions. Celles des joueurs restent secrètes, et aucune mission n\'est jamais donnée contre son auteur : les tiennes ne serviront jamais contre toi.</p><div id="z-m"></div>' +
-      '<div class="ajout" style="margin-top:12px"><input id="nm" maxlength="200" placeholder="Nouvelle mission (Lui faire…)"><button class="btn petit plein" id="madd">Ajouter</button></div></div>' +
-      '<div class="carte liens"><h3>Liens</h3><div id="z-l"></div></div>' +
-      '<p class="centre"><button class="btn petit discret" id="quitter">Se déconnecter</button></p>';
+      '<div class="carte"><h3>Façons de tuer</h3><div id="z-mt"></div><div id="z-m"></div>' +
+      '<div class="ajout" style="margin-top:12px"><input id="nm" maxlength="200" placeholder="Ajouter une façon de tuer (Lui faire…)"><button class="btn petit plein" id="madd">Ajouter</button></div></div>' +
+      '<div class="carte liens"><h3>Liens</h3><div id="z-l"></div></div>' + reglagesHtml();
+    brancherReglages();
     $('#ajouter').onclick = () => { const v = $('#nouveau').value.trim(); if (v) { $('#nouveau').value = ''; action('ajouter', null, v); } };
     $('#nouveau').onkeydown = e => { if (e.key === 'Enter') $('#ajouter').click(); };
     $('#madd').onclick = () => { const v = $('#nm').value.trim(); if (v) { $('#nm').value = ''; action('mission_ajouter', null, v); } };
-    $('#quitter').onclick = () => { code = null; try { sessionStorage.removeItem(CLE_SS); } catch (e) {} ecranCode(); };
     app.addEventListener('click', clic);
     app.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('textarea[data-m]')) action('mission_modifier', +t.dataset.m, t.value);
-      if (t.id === 'orga' && t.value) action('orga', +t.value);
+      if (t.id === 'orga') {
+        if (t.value === '__nouveau') { fenetre('<h3>Sous quel prénom joues-tu ?</h3><input>', [{ t: 'OK', v: 'champ', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]).then(n => { if (n && n.trim()) action('orga_nom', null, n.trim()); else charger(); }); }
+        else if (t.value && !A.orga && A.nb_missions > 0) {
+          fenetre('<h3>Tu joues ?</h3><p>Tu as pu lire les ' + A.nb_missions + ' façons de tuer déjà dans la partie : aucune ne servira contre toi. Seules celles proposées à partir de maintenant pourront te viser.</p>',
+            [{ t: 'Oui, je joue', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]).then(ok => { if (ok) action('orga', +t.value); else { cles['z-mt'] = ''; charger(); } });
+        }
+        else action('orga', t.value ? +t.value : null);
+      }
     });
   }
   const js = A.joueurs, ins = js.filter(j => j.inscrit && j.statut !== 'parti'), viv = js.filter(j => j.inscrit && j.statut === 'vivant');
   const nbViv = A.nb_survivants != null ? A.nb_survivants : viv.length;
   const e = A.etat;
+  zone('z-tete', '<div class="carte centre"><div class="lbl">' + (TEST ? 'Espace de test' : 'Partie') + '</div><div class="grand" style="margin:4px 0">' + esc(A.partie.nom) + '</div>' +
+    '<button class="btn petit plein" data-a="tele">Écran télé</button><button class="btn petit" data-a="archives">Parties et joueurs</button></div>');
   zone('z-etat', '<div class="carte"><h2 style="font-size:26px">' + ETATS[e] + '</h2>' +
     (e === 'inscription' ? '<p>' + ins.length + ' inscrit' + (ins.length > 1 ? 's' : '') + ' sur ' + js.length + ' noms.</p><button class="btn rouge" data-a="lancer">Lancer la partie</button>' : '') +
     (e === 'en_cours' ? '<p>' + nbViv + ' survivant' + (nbViv > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
@@ -76,7 +198,7 @@ function dessiner() {
       '<button class="btn petit" data-a="ouverture">Enregistrer</button><button class="btn petit discret" data-a="au_signal">Revenir à « à mon signal »</button></details></div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
     (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Rejouer avec les mêmes joueurs</button>' : '') +
-    '<button class="btn petit discret" data-a="nouvelle_partie">Nouvelle partie (tout effacer)</button>' + '</div>');
+    (e === 'finie' ? '<button class="btn rouge" data-a="creer">Archiver et créer une nouvelle partie</button><button class="btn petit discret" data-a="archiver">Archiver sans en créer</button>' : '') + '</div>');
 
   zone('z-dem', A.demandes.length ? '<div class="carte"><h3>À arbitrer</h3>' + A.demandes.map(d =>
     '<div class="demande"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
@@ -91,11 +213,17 @@ function dessiner() {
       '<button class="btn petit discret" data-a="menu" data-id="' + j.id + '">…</button></div>';
   }).join(''));
 
-  zone('z-mt', '<p class="machine">La boîte contient ' + A.nb_missions + ' mission' + (A.nb_missions > 1 ? 's' : '') + '.</p>' +
-    '<p class="machine" style="font-size:14px">Tu joues sous le nom : <select id="orga" style="width:auto;font-size:15px"><option value="">— choisir —</option>' +
-    js.map(j => '<option value="' + j.id + '"' + (A.orga && A.orga.id === j.id ? ' selected' : '') + '>' + esc(j.nom) + '</option>').join('') + '</select></p>');
+  zone('z-mt', '<p class="machine">' + A.nb_missions + ' façon' + (A.nb_missions > 1 ? 's' : '') + ' de tuer dans la partie' +
+    (A.orga ? ', dont ' + A.nb_secretes + ' proposée' + (A.nb_secretes > 1 ? 's' : '') + ' par les joueurs, que tu ne vois pas' : '') + '.</p>' +
+    '<p class="machine" style="font-size:14px">Tu joues ? <select id="orga" style="width:auto;font-size:15px"><option value="">Je ne joue pas</option>' +
+    (A.profils || []).map(p => '<option value="' + p.id + '"' + (A.orga && A.orga.id === p.id ? ' selected' : '') + '>Oui, sous le nom ' + esc(p.nom) + '</option>').join('') +
+    '<option value="__nouveau">Oui, sous un autre nom…</option></select></p>' +
+    (A.orga ? '<p class="muted machine" style="font-size:13px">Tu ne vois que les façons de tuer que tu as écrites ou reprises : elles ne serviront jamais contre toi. Celles des joueurs restent secrètes.</p>'
+      : '<p class="muted machine" style="font-size:13px">Tu ne joues pas : tu vois toutes les façons de tuer.</p>') +
+    (e !== 'finie' ? '<button class="btn petit" data-a="banque">Reprendre des façons de tuer d\'anciennes parties</button>' : ''));
   zone('z-m', A.missions.map(m => '<div class="mission"><textarea data-m="' + m.id + '" rows="2" maxlength="200">' + esc(m.texte) + '</textarea>' +
-    '<button class="btn petit discret" data-a="mission_supprimer" data-id="' + m.id + '">✕</button></div>').join('') || '<p class="muted machine" style="font-size:14px">Aucune mission écrite par toi pour l\'instant.</p>');
+    '<span class="muted machine" style="font-size:12px;padding-top:12px;white-space:nowrap">' + esc(m.auteur || '') + '</span>' +
+    '<button class="btn petit discret" data-a="mission_supprimer" data-id="' + m.id + '">✕</button></div>').join('') || '<p class="muted machine" style="font-size:14px">Aucune pour l\'instant.</p>');
 
   const lj = lien('index.html'), lt = lien('tele.html'), lb = lien('index.html', 'borne=1');
   zone('z-l', '<p>Page joueur (à mettre dans l\'e-mail) :<br><a href="' + lj + '" target="_blank">' + esc(lj) + '</a></p>' +
@@ -120,10 +248,11 @@ async function clic(ev) {
       && (TEST || await oui('Vraiment ?', 'C\'est la vraie partie.', 'Oui, réinitialiser'))) action('reinitialiser');
   }
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
-  else if (a === 'nouvelle_partie') {
-    if (await oui('Nouvelle partie ?', 'Tout est effacé : joueurs, codes, missions et historique. Chacun devra se réinscrire avec son prénom.', 'Tout effacer')
-      && await oui('Vraiment tout effacer ?', 'Impossible de revenir en arrière.', 'Oui, tout effacer')) { await action('nouvelle_partie'); toast('Nouvelle partie prête : inscriptions ouvertes'); }
-  }
+  else if (a === 'tele') window.open(lien('tele.html'), '_blank');
+  else if (a === 'archives') voirArchives();
+  else if (a === 'banque') voirBanque();
+  else if (a === 'creer') creerPartie();
+  else if (a === 'archiver') { if (await oui('Archiver la partie ?', 'Elle reste consultable dans « Parties et joueurs ».', 'Archiver')) action('archiver'); }
   else if (a === 'au_signal') { if (A.etat !== 'en_cours' || await oui('Fermer la chasse ?', 'Plus personne ne peut éliminer ni accuser jusqu\'à ce que tu la rouvres. Les cibles et missions restent visibles.', 'Fermer')) action('ouverture', null, '2099-01-01T00:00:00Z'); }
   else if (a === 'reprendre') { if (await oui('Reprendre la partie ?', 'Elle repart là où elle en était, avec les mêmes cibles.', 'Reprendre')) action('reprendre'); }
   else if (a === 'ouverture') { const v = $('#ouv').value; action('ouverture', null, v ? new Date(v).toISOString() : ''); }
