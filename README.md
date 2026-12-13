@@ -1,6 +1,6 @@
 # Killer
 
-Jeu du Killer pour la soirée tournoi du 19/12/2026. Site statique (GitHub Pages) + Supabase.
+Jeu du Killer pour autant de soirées que voulu : chaque partie est créée, jouée, puis archivée. Site statique (GitHub Pages) + Supabase.
 
 - `index.html` : page joueur (inscription, cible, mission, élimination, accusation). `?borne=1` pour un téléphone partagé.
 - `admin.html` : organisateur (joueurs, missions, lancement, arbitrage, départs). Ne montre jamais la boucle.
