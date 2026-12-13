@@ -21,3 +21,6 @@ jobs:
           curl -s -X POST "$U/rest/v1/rpc/killer_admin_banque" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
           echo "== accueil (fonction présente)"
           curl -s -X POST "$U/rest/v1/rpc/killer_accueil" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"vraie","p_profil":0,"p_code":"0000"}'; echo
+          echo "== aperçu de partage (balises og et image)"
+          curl -s "https://dafleury.github.io/killer/?x=$RANDOM" | grep -E "og:|<title>" ; echo
+          curl -sI "https://dafleury.github.io/killer/partage.jpg" | grep -iE "^HTTP|content-type|content-length"
