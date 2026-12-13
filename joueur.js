@@ -226,7 +226,7 @@ function bilanHtml(r) {
       '<p class="machine muted">' + (bl.kills_vainqueur || 0) + ' élimination' + (bl.kills_vainqueur > 1 ? 's' : '') + ', toujours en vie</p>' : '') +
     (bl.survivants.length > v.length ? '<p class="machine" style="font-size:14px">Survivants : ' + bl.survivants.map(esc).join(', ') + '</p>' : '') + '</div>' +
     '<div class="carte"><div class="lbl">Classement des tueurs</div><ol class="classement">' +
-    bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' ☾' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
+    bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' <span class="muted" style="font-size:12px">· en vie</span>' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
 }
 
 async function repondreFenetre() {
