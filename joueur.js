@@ -85,9 +85,11 @@ async function rafraichir() {
 function recu(r) {
   const avant = D; D = r;
   // nouvelle cible ?
-  const derniere = lire(CLE_LS + '_cible');
-  if (r.cible && derniere !== r.cible) { if (derniere) { D.nouvelle = true; vibrer([200, 100, 200]); } ecrire(CLE_LS + '_cible', r.cible); }
-  else if (avant && avant.nouvelle && r.cible === derniere) D.nouvelle = true;
+  const derniere = lire(CLE_LS + '_cible'), actuelle = r.cible ? r.cible + '|' + r.mission : null;
+  if (actuelle && derniere !== actuelle) {
+    if (derniere) { D.nouvelle = derniere.split('|')[0] === r.cible ? 'mission' : 'cible'; vibrer([200, 100, 200]); }
+    ecrire(CLE_LS + '_cible', actuelle);
+  } else if (avant && avant.nouvelle && actuelle === derniere) D.nouvelle = avant.nouvelle;
   if (r.contre_moi && !(avant && avant.contre_moi)) vibrer([400, 150, 400]);
   dessiner();
 }
@@ -107,8 +109,14 @@ function dessiner() {
   if (r.etat === 'inscription' && r.statut === 'parti') {
     h = tete + '<div class="carte centre"><p class="machine">Tu as indiqué que tu ne jouerais pas. Changé d\'avis ? Préviens David.</p></div>';
   } else if (r.etat === 'inscription') {
-    h = tete + '<div class="carte centre"><p class="machine" style="line-height:1.5">C\'est noté. La partie sera lancée vendredi : tu recevras un e-mail, et ta cible et ta mission apparaîtront ici.</p>' +
-      '<p class="lbl">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + '</p></div>' +
+    const mm = r.mes_missions || [];
+    h = tete + '<div class="reste">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' · lancement vendredi</div>' +
+      '<div class="carte"><div class="lbl">Tes façons de tuer · ' + mm.length + '/3</div>' +
+      '<p class="machine" style="font-size:14px;line-height:1.45;margin:8px 0">Propose jusqu\'à 3 missions : une action à faire faire à quelqu\'un sans qu\'il se méfie, réalisable par un enfant, pendant la soirée. Elles partent dans la boîte du tirage au sort, et personne ne verra qui les a écrites. Tu ne les recevras jamais contre toi.</p>' +
+      mm.map(m => '<div class="ma-mission"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-modif="' + m.id + '">modifier</button></div>').join('') +
+      (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Lui faire…"></textarea><button class="btn plein" id="ajout-mission">Ajouter à la boîte</button>' : '') +
+      '<details style="margin-top:10px"><summary>Besoin d\'idées ?</summary><ul>' + EXEMPLES.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details></div>' +
+      '<p class="machine muted centre" style="font-size:13px">Vendredi, tu recevras un e-mail : ta cible et ta mission apparaîtront ici.</p>' +
       '<button class="mini" id="abandon">Je ne jouerai pas</button>';
   } else if (r.etat === 'finie') {
     h = tete + bilanHtml(r) + victimes;
@@ -123,11 +131,12 @@ function dessiner() {
     h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
       (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Quelqu\'un prétend t\'avoir eu.<span>Appuie pour voir qui</span></button>' : '') +
       (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
-      (r.nouvelle ? '<div class="nouvelle">— nouvelle cible —</div>' : '') +
+      (r.nouvelle ? '<div class="nouvelle">— nouvelle ' + (r.nouvelle === 'mission' ? 'mission' : 'cible') + ' —</div>' : '') +
       '<div class="carte mission-carte">' + (montre
         ? '<div class="lbl">Ta cible</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">Ta mission</div><div class="mission">' + esc(r.mission) + '</div>' +
           '<div class="lbl" style="margin-top:12px;opacity:.6">relâche pour cacher</div>'
         : '<div class="lbl">Ta mission actuelle</div><button class="tenir" id="tenir">Garde le doigt appuyé pour voir</button>') + '</div>' +
+      (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="mini" id="echange" style="margin-top:-4px">Échanger ma mission (' + r.echanges_restants + ' restant' + (r.echanges_restants > 1 ? 's' : '') + ')</button>' : '') +
       (md && md.etat === 'attente' ? '<p class="etat">En attente : ' + esc(md.victime) + ' doit confirmer sur son téléphone.</p>' : '') +
       (md && md.etat === 'contestee' ? '<p class="etat">' + esc(md.victime) + ' conteste. L\'organisateur va trancher.</p>' : '') +
       (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta cible ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
@@ -150,6 +159,13 @@ function dessiner() {
   if (b('tue')) b('tue').onclick = eliminer;
   if (b('accuse')) b('accuse').onclick = accuser;
   if (b('abandon')) b('abandon').onclick = abandonner;
+  if (b('echange')) b('echange').onclick = echanger;
+  if (b('ajout-mission')) b('ajout-mission').onclick = async () => {
+    const t = b('nv-mission').value.trim(); if (!t) return;
+    try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: t }); if (!x.ok) toast(x.err); else toast('Ajoutée à la boîte'); } catch (e) { toast('Problème de connexion'); }
+    rafraichir();
+  };
+  app.querySelectorAll('[data-modif]').forEach(x => x.onclick = () => modifierMission(+x.dataset.modif));
   if (b('vu')) b('vu').onclick = async () => { await rpc('killer_vu_refus', { p_id: moi.id, p_code: moi.code }).catch(() => {}); rafraichir(); };
   b('sortir').onclick = () => deconnecter();
 }
@@ -174,6 +190,26 @@ async function repondreFenetre() {
   if (c === 'oui') repondre(true); else if (c === 'non') repondre(false);
 }
 
+const EXEMPLES = ['Lui faire tenir un meeple', 'Trinquer avec lui ou elle', 'Lui faire dire « échec et mat »', 'Lui faire te servir à boire', 'Lui faire lancer un dé que tu lui tends', 'Lui faire te raconter une blague'];
+
+async function modifierMission(id) {
+  const m = (D.mes_missions || []).find(x => x.id === id); if (!m) return;
+  const t = await fenetre('<h3>Ta mission</h3><textarea rows="3" maxlength="200" style="font-family:Elite,monospace;font-size:16px">' + esc(m.texte) + '</textarea>',
+    [{ t: 'Enregistrer', v: 'champ', cls: 'plein' }, { t: 'Supprimer', v: '__suppr', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]);
+  if (t == null) return;
+  try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: id, p_texte: t === '__suppr' ? '' : t }); if (!x.ok) toast(x.err); } catch (e) { toast('Problème de connexion'); }
+  rafraichir();
+}
+
+async function echanger() {
+  const n = D.echanges_restants;
+  const ok = await fenetre('<h3>Échanger ta mission ?</h3><p>Tu en tires une autre au hasard dans la boîte. Il te restera ' + (n - 1) + ' échange' + (n - 1 > 1 ? 's' : '') + ' pour toute la partie.</p>',
+    [{ t: 'Échanger', v: true, cls: 'plein' }, { t: 'Annuler', v: false, cls: 'discret' }]);
+  if (!ok) return;
+  try { const r = await rpc('killer_echanger', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); else toast('Nouvelle mission : garde le doigt appuyé pour la voir'); } catch (e) { toast('Problème de connexion'); }
+  rafraichir();
+}
+
 async function abandonner() {
   const enJeu = D.etat === 'en_cours';
   const ok = await fenetre('<h3>' + (enJeu ? 'Abandonner ?' : 'Ne pas jouer ?') + '</h3><p>' + (enJeu ? 'Ton tueur récupère ta cible et ta mission, sans que ça compte comme une élimination. Impossible de revenir en arrière.' : 'Ton nom sera retiré de la partie.') + '</p>',
@@ -193,10 +229,10 @@ async function eliminer() {
 
 async function accuser() {
   const choix = await fenetre('<h3>Qui te vise ?</h3><p>Une seule accusation par partie. Si tu te trompes, tu es éliminé·e.</p>' +
-    '<select><option value="">Choisis un joueur…</option>' + D.vivants.map(v => '<option value="' + v.id + '">' + esc(v.nom) + '</option>').join('') + '</select>',
+    '<select><option value="">Choisis un joueur…</option>' + D.suspects.map(v => '<option value="' + v.id + '">' + esc(v.nom) + '</option>').join('') + '</select>',
     [{ t: 'Accuser', v: 'champ', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]);
   if (!choix) return;
-  const nom = (D.vivants.find(v => v.id === +choix) || {}).nom;
+  const nom = (D.suspects.find(v => v.id === +choix) || {}).nom;
   const sur = await fenetre('<h3>Tu es sûr·e ?</h3><p>Tu accuses ' + esc(nom) + '.</p>', [{ t: 'Oui, j\'accuse', v: true, cls: 'rouge' }, { t: 'Non', v: false, cls: 'discret' }]);
   if (!sur) return;
   try {

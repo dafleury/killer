@@ -46,8 +46,8 @@ function dessiner() {
     cles = {};
     app.innerHTML = '<div id="z-etat"></div><div id="z-dem"></div><div class="carte"><h3>Joueurs</h3><div id="z-j"></div>' +
       '<div class="ajout" style="margin-top:12px"><input id="nouveau" placeholder="Ajouter un joueur"><button class="btn petit plein" id="ajouter">Ajouter</button></div></div>' +
-      '<div class="carte"><h3>Missions</h3><p class="muted" style="font-size:14px">Les modifications sont enregistrées dès que tu quittes le champ.</p><div id="z-m"></div>' +
-      '<div class="ajout" style="margin-top:12px"><input id="nm" placeholder="Nouvelle mission"><button class="btn petit plein" id="madd">Ajouter</button></div></div>' +
+      '<div class="carte"><h3>Missions</h3><div id="z-mt"></div><p class="muted machine" style="font-size:13px">Tu ne vois que tes propres missions. Celles des joueurs restent secrètes, et aucune mission n\'est jamais donnée contre son auteur : les tiennes ne serviront jamais contre toi.</p><div id="z-m"></div>' +
+      '<div class="ajout" style="margin-top:12px"><input id="nm" maxlength="200" placeholder="Nouvelle mission (Lui faire…)"><button class="btn petit plein" id="madd">Ajouter</button></div></div>' +
       '<div class="carte liens"><h3>Liens</h3><div id="z-l"></div></div>' +
       '<p class="centre"><button class="btn petit discret" id="quitter">Se déconnecter</button></p>';
     $('#ajouter').onclick = () => { const v = $('#nouveau').value.trim(); if (v) { $('#nouveau').value = ''; action('ajouter', null, v); } };
@@ -58,13 +58,15 @@ function dessiner() {
     app.addEventListener('change', e => {
       const t = e.target;
       if (t.matches('textarea[data-m]')) action('mission_modifier', +t.dataset.m, t.value);
+      if (t.id === 'orga' && t.value) action('orga', +t.value);
     });
   }
   const js = A.joueurs, ins = js.filter(j => j.inscrit && j.statut !== 'parti'), viv = js.filter(j => j.inscrit && j.statut === 'vivant');
+  const nbViv = A.nb_survivants != null ? A.nb_survivants : viv.length;
   const e = A.etat;
   zone('z-etat', '<div class="carte"><h2 style="font-size:26px">' + ETATS[e] + '</h2>' +
     (e === 'inscription' ? '<p>' + ins.length + ' inscrit' + (ins.length > 1 ? 's' : '') + ' sur ' + js.length + ' noms.</p><button class="btn rouge" data-a="lancer">Lancer la partie</button>' : '') +
-    (e === 'en_cours' ? '<p>' + viv.length + ' survivant' + (viv.length > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
+    (e === 'en_cours' ? '<p>' + nbViv + ' survivant' + (nbViv > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
     (e === 'finie' && A.bilan ? '<p>Survivant : ' + A.bilan.survivants.map(esc).join(', ') + '</p><ol class="classement">' +
       A.bilan.classement.map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol>' : '') +
     (e !== 'finie' ? '<div class="ouv">Ouverture de la chasse : ' + (A.ouverture ? new Date(A.ouverture).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'tout de suite') +
@@ -81,13 +83,16 @@ function dessiner() {
   zone('z-j', js.map(j => {
     const b = j.statut === 'parti' ? '<span class="badge">parti</span>' : j.statut === 'elimine' ? '<span class="badge mort">éliminé·e</span>'
       : j.inscrit ? '<span class="badge ok">inscrit·e</span>' : '<span class="badge">pas inscrit·e</span>';
-    return '<div class="ligne"><span class="n">' + esc(j.nom) + (j.kills != null && e === 'finie' ? ' <span class="muted">(' + j.kills + ')</span>' : '') + '</span>' + b +
+    return '<div class="ligne"><span class="n">' + esc(j.nom) + (j.kills != null && e === 'finie' ? ' <span class="muted">(' + j.kills + ')</span>' : '') + '</span>' +
+      (j.inscrit && (!A.orga || A.orga.id !== j.id) ? '<span class="badge">' + j.nb_missions + '/3 missions</span>' : '') + b +
       '<button class="btn petit discret" data-a="menu" data-id="' + j.id + '">…</button></div>';
   }).join(''));
 
-  zone('z-m', A.missions.map(m => '<div class="mission ' + (m.active ? '' : 'off') + '"><textarea data-m="' + m.id + '" rows="1">' + esc(m.texte) + '</textarea>' +
-    '<label><input type="checkbox" data-a="mission_basculer" data-id="' + m.id + '" ' + (m.active ? 'checked' : '') + ' style="width:auto"> active</label>' +
-    '<button class="btn petit discret" data-a="mission_supprimer" data-id="' + m.id + '">✕</button></div>').join(''));
+  zone('z-mt', '<p class="machine">La boîte contient ' + A.nb_missions + ' mission' + (A.nb_missions > 1 ? 's' : '') + '.</p>' +
+    '<p class="machine" style="font-size:14px">Tu joues sous le nom : <select id="orga" style="width:auto;font-size:15px"><option value="">— choisir —</option>' +
+    js.map(j => '<option value="' + j.id + '"' + (A.orga && A.orga.id === j.id ? ' selected' : '') + '>' + esc(j.nom) + '</option>').join('') + '</select></p>');
+  zone('z-m', A.missions.map(m => '<div class="mission"><textarea data-m="' + m.id + '" rows="2" maxlength="200">' + esc(m.texte) + '</textarea>' +
+    '<button class="btn petit discret" data-a="mission_supprimer" data-id="' + m.id + '">✕</button></div>').join('') || '<p class="muted machine" style="font-size:14px">Aucune mission écrite par toi pour l\'instant.</p>');
 
   const lj = lien('index.html'), lt = lien('tele.html'), lb = lien('index.html', 'borne=1');
   zone('z-l', '<p>Page joueur (à mettre dans l\'e-mail) :<br><a href="' + lj + '" target="_blank">' + esc(lj) + '</a></p>' +
@@ -104,7 +109,7 @@ async function clic(ev) {
   const a = b.dataset.a, id = b.dataset.id ? +b.dataset.id : null;
   const oui = async (titre, txt, lib) => fenetre('<h3>' + titre + '</h3>' + (txt ? '<p>' + txt + '</p>' : ''), [{ t: lib || 'Confirmer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }]);
   if (a === 'lancer') {
-    const n = A.joueurs.filter(j => j.inscrit && j.statut === 'vivant').length;
+    const n = A.joueurs.filter(j => j.inscrit && j.statut === 'vivant').length;  // avant le lancement, les statuts sont visibles
     if (await oui('Lancer la partie ?', n + ' joueurs inscrits. La boucle est tirée au hasard, personne ne la voit. Chacun pourra voir sa mission tout de suite ; les éliminations attendront l\'ouverture de la chasse. Les noms non inscrits restent hors jeu (ils pourront rejoindre en s\'inscrivant).', 'Lancer')) action('lancer');
   } else if (a === 'terminer') { if (await oui('Terminer la partie ?', 'Le classement sera révélé sur la télé et les téléphones.', 'Terminer')) action('terminer'); }
   else if (a === 'reinitialiser') {
@@ -116,7 +121,6 @@ async function clic(ev) {
   else if (a === 'ouvrir') { if (await oui('Ouvrir la chasse maintenant ?', 'Les éliminations et les accusations deviennent possibles tout de suite.', 'Ouvrir')) action('ouvrir'); }
   else if (a === 'vider_test') { if (await oui('Vider la partie test ?', 'Tous les joueurs de test sont supprimés.')) action('vider_test'); }
   else if (a === 'arbitrer_ok' || a === 'arbitrer_non') action(a, id);
-  else if (a === 'mission_basculer') action(a, id);
   else if (a === 'mission_supprimer') { if (await oui('Supprimer cette mission ?', 'Si elle est en jeu, elle est seulement désactivée.', 'Supprimer')) action(a, id); }
   else if (a === 'copier') { try { await navigator.clipboard.writeText(b.dataset.u); toast('Lien copié'); } catch (e) { toast('Copie impossible : appui long sur le lien'); } }
   else if (a === 'menu') menuJoueur(A.joueurs.find(j => j.id === id));
@@ -129,7 +133,7 @@ async function menuJoueur(j) {
   if (j.inscrit) bt.push({ t: 'Code oublié (il en recrée un)', v: 'reset_code' });
   bt.push({ t: 'Carte papier', v: 'carte' });
   if (e === 'inscription') bt.push({ t: 'Supprimer', v: 'supprimer', cls: 'rouge' });
-  if (e === 'en_cours' && j.statut === 'vivant' && j.inscrit) bt.push({ t: 'Retirer (il ou elle part)', v: 'retirer', cls: 'rouge' });
+  if (e === 'en_cours' && j.inscrit) bt.push({ t: 'Retirer (il ou elle part)', v: 'retirer', cls: 'rouge' });
   bt.push({ t: 'Fermer', v: null, cls: 'discret' });
   const c = await fenetre('<h3>' + esc(j.nom) + '</h3>', bt);
   if (c === 'renommer') { const n = await fenetre('<h3>Nouveau nom</h3><input value="' + esc(j.nom) + '">', [{ t: 'Enregistrer', v: 'champ', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]); if (n && n.trim()) action('renommer', j.id, n.trim()); }

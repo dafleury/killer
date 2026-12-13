@@ -61,3 +61,6 @@ details{margin-top:22px;color:var(--os2);font-family:Elite,monospace;font-size:1
 .classement{list-style:none;padding:0;margin:8px 0;font-family:Elite,monospace}
 .classement li{display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--trait)}
 body.mode-test main::before{content:"MODE TEST";display:block;font-family:Elite,monospace;color:var(--or);text-align:center;letter-spacing:.3em;font-size:12px}
+.ma-mission{display:flex;gap:8px;align-items:flex-start;border-bottom:1px dashed var(--trait);padding:8px 0;font-family:Elite,monospace;font-size:15px;line-height:1.4}
+.ma-mission span{flex:1}
+textarea{font-family:Elite,monospace;font-size:16px;resize:vertical}

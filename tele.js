@@ -4,7 +4,10 @@ const URLJ = lien('index.html');
 let T = null, dernierEv = null, cle = '';
 const heure = a => new Date(a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
+// pendant la partie, le fil est anonyme (ni nom, ni mission) : seule la fin révèle tout
+const ANONYME = { elimination: 'Quelqu\'un est tombé', accusation_juste: 'Un tueur a été démasqué', accusation_fausse: 'Une accusation ratée a coûté cher', depart: 'Un joueur a quitté la partie' };
 function phrase(e) {
+  if (!e.victime) return { t: ANONYME[e.type] || 'Il s\'est passé quelque chose…', m: '', s: '' };
   if (e.type === 'elimination') return { t: esc(e.victime) + ' a été éliminé·e' + (e.tueur ? ' par ' + esc(e.tueur) : ''), m: e.mission ? 'Mission : ' + esc(e.mission) : '', s: 'a été éliminé·e' };
   if (e.type === 'accusation_juste') return { t: esc(e.accusateur) + ' a démasqué son tueur : ' + esc(e.victime) + ' est éliminé·e', m: '', s: 'démasqué·e par ' + esc(e.accusateur) };
   if (e.type === 'accusation_fausse') return { t: esc(e.victime) + ' s\'est trompé·e d\'accusation et est éliminé·e', m: e.tueur ? 'Son tueur était ' + esc(e.tueur) : '', s: 's\'est trompé·e d\'accusation' };
@@ -12,10 +15,10 @@ function phrase(e) {
   return { t: esc(e.victime), m: '', s: '' };
 }
 
-function flash(e) {
+function flash(e, reste) {
   if (e.type === 'depart') return;
   const p = phrase(e), f = document.createElement('div'); f.className = 'flash';
-  f.innerHTML = '<div class="carton"><div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + esc(e.victime) + '</div><div class="s">' + p.s + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '') + '</div>';
+  f.innerHTML = '<div class="carton"><div class="h">— ' + heure(e.a) + ' —</div><div class="t" style="font-size:10vh">' + p.t + '</div><div class="s">Il en reste ' + reste + '</div></div>';
   document.body.appendChild(f); setTimeout(() => f.remove(), 8200);
 }
 
@@ -28,13 +31,13 @@ function dessiner() {
     app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col"><div class="logo-t" style="text-align:left;margin-top:0;font-size:10vh">KILLER</div>' +
       '<div class="etaient" style="margin:2vh 0 5vh">La nuit du 19 décembre</div>' +
       '<div class="carton" style="text-align:left"><div class="t" style="font-size:4.4vh">Scanne le code, choisis ton nom et un code secret.</div></div>' +
-      '<div class="etaient">Inscrits · ' + t.inscrits.length + '</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
+      '<div class="etaient">Inscrits · ' + t.inscrits.length + ' &nbsp;·&nbsp; ' + t.nb_missions + ' missions dans la boîte</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
       '<div class="col" style="align-items:center;justify-content:center"><div class="qr" style="margin:0">' + qrSvg(URLJ, '56vh') + '</div><div class="lien" style="text-align:center">' + esc(URLJ) + '</div></div></div>';
     return;
   }
-  const viv = new Set(t.survivants), n = t.survivants.length;
-  const noms = t.inscrits.slice().sort((a, b) => (viv.has(b) - viv.has(a)) || a.localeCompare(b)).map(x => '<div>' + (viv.has(x) ? esc(x) : '<s>' + esc(x) + '</s>') + '</div>').join('');
-  const gauche = '<div class="col"><div class="etaient">ILS ÉTAIENT ' + t.total + '…</div><div class="nb">' + n + '</div><div class="nb-l">survivant' + (n > 1 ? 's' : '') + '</div><div class="noms">' + noms + '</div></div>';
+  const n = t.nb_survivants;
+  const gauche = '<div class="col"><div class="etaient">ILS ÉTAIENT ' + t.total + '…</div><div class="nb">' + n + '</div><div class="nb-l">survivant' + (n > 1 ? 's' : '') + '</div>' +
+    '<div class="etaient" style="margin-top:6vh;font-size:2.4vh;line-height:1.6;letter-spacing:.05em">Qui ? Personne ne le sait.<br>Méfie-toi de tout le monde.</div></div>';
   if (t.etat === 'finie') {
     const b = t.bilan || { survivants: [], classement: [] }, top = b.classement[0];
     app.innerHTML = '<div class="ecran"><div class="col"><div class="carton"><div class="h">— FIN —</div><div class="t" style="font-size:4vh;color:var(--os2)">' + (b.survivants.length > 1 ? 'Survivants' : 'Dernier survivant') + '</div>' +
@@ -53,7 +56,7 @@ async function charger() {
   try {
     const t = await rpc('killer_tele', { p_partie: PARTIE });
     const premier = t.fil[0];
-    if (T && premier && dernierEv !== null && premier.a !== dernierEv && t.etat === 'en_cours') flash(premier);
+    if (T && premier && dernierEv !== null && premier.a !== dernierEv && t.etat === 'en_cours') flash(premier, t.nb_survivants);
     dernierEv = premier ? premier.a : '';
     T = t; dessiner();
   } catch (e) { if (!T) app.innerHTML = '<p class="centre muted" style="margin-top:40vh;position:relative;z-index:1">Connexion…</p>'; }

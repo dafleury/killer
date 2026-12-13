@@ -30,11 +30,11 @@ function fenetre(html, boutons) {
     f.addEventListener('click', e => {
       const b = e.target.closest('[data-i]'); if (!b) return;
       const def = (boutons || [{ v: true }])[+b.dataset.i];
-      const champ = f.querySelector('input,select');
+      const champ = f.querySelector('input,select,textarea');
       f.remove(); res(def.v === 'champ' ? (champ ? champ.value : null) : def.v);
     });
     document.body.appendChild(f);
-    const c = f.querySelector('input'); if (c) setTimeout(() => c.focus(), 50);
+    const c = f.querySelector('input,textarea'); if (c) setTimeout(() => c.focus(), 50);
   });
 }
 function toast(t) {
