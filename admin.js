@@ -67,11 +67,12 @@ function dessiner() {
   zone('z-etat', '<div class="carte"><h2 style="font-size:26px">' + ETATS[e] + '</h2>' +
     (e === 'inscription' ? '<p>' + ins.length + ' inscrit' + (ins.length > 1 ? 's' : '') + ' sur ' + js.length + ' noms.</p><button class="btn rouge" data-a="lancer">Lancer la partie</button>' : '') +
     (e === 'en_cours' ? '<p>' + nbViv + ' survivant' + (nbViv > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
-    (e === 'finie' && A.bilan ? '<p>Survivant : ' + A.bilan.survivants.map(esc).join(', ') + '</p><ol class="classement">' +
+    (e === 'finie' && A.bilan ? '<p>' + ((A.bilan.vainqueurs || []).length > 1 ? 'Vainqueurs ex æquo : ' : 'Vainqueur : ') + (A.bilan.vainqueurs || []).map(esc).join(', ') + '</p><ol class="classement">' +
       A.bilan.classement.map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol>' : '') +
-    (e !== 'finie' ? '<div class="ouv">Ouverture de la chasse : ' + (A.ouverture ? new Date(A.ouverture).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'tout de suite') +
-      (A.ouvert ? ' (ouverte)' : ' (verrouillée)') + '<br><input type="datetime-local" id="ouv" value="' + (A.ouverture ? versLocal(A.ouverture) : '') + '"> ' +
-      '<button class="btn petit" data-a="ouverture">Enregistrer</button>' + (A.ouvert ? '' : '<button class="btn petit plein" data-a="ouvrir">Ouvrir maintenant</button>') + '</div>' : '') +
+    (e !== 'finie' ? '<div class="ouv">Ouverture de la chasse : ' + (auSignal(A.ouverture) ? 'à ton signal' : A.ouverture ? new Date(A.ouverture).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'tout de suite') +
+      (A.ouvert ? ' (ouverte)' : ' (verrouillée)') + (A.ouvert ? '' : '<br><button class="btn plein" data-a="ouvrir" style="margin-top:8px">Ouvrir la chasse maintenant</button>') +
+      '<details style="margin-top:6px"><summary>Programmer une heure</summary><input type="datetime-local" id="ouv" value="' + (A.ouverture && !auSignal(A.ouverture) ? versLocal(A.ouverture) : '') + '"> ' +
+      '<button class="btn petit" data-a="ouverture">Enregistrer</button><button class="btn petit discret" data-a="au_signal">Revenir à « à mon signal »</button></details></div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
     (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Réinitialiser (garder les inscrits)</button>' : '') + '</div>');
 
@@ -81,7 +82,7 @@ function dessiner() {
     '<div><button class="btn petit plein" data-a="arbitrer_ok" data-id="' + d.id + '">Valider</button><button class="btn petit" data-a="arbitrer_non" data-id="' + d.id + '">Refuser</button></div></div>').join('') + '</div>' : '');
 
   zone('z-j', js.map(j => {
-    const b = j.statut === 'parti' ? '<span class="badge">parti</span>' : j.statut === 'elimine' ? '<span class="badge mort">éliminé·e</span>'
+    const b = j.renonce ? '<span class="badge">ne joue pas</span>' : j.statut === 'parti' ? '<span class="badge">parti</span>' : j.statut === 'elimine' ? '<span class="badge mort">éliminé·e</span>'
       : j.inscrit ? '<span class="badge ok">inscrit·e</span>' : '<span class="badge">pas inscrit·e</span>';
     return '<div class="ligne"><span class="n">' + esc(j.nom) + (j.kills != null && e === 'finie' ? ' <span class="muted">(' + j.kills + ')</span>' : '') + '</span>' +
       (j.inscrit && (!A.orga || A.orga.id !== j.id) ? '<span class="badge">' + j.nb_missions + '/3 missions</span>' : '') + b +
@@ -117,6 +118,7 @@ async function clic(ev) {
       && (TEST || await oui('Vraiment ?', 'C\'est la vraie partie.', 'Oui, réinitialiser'))) action('reinitialiser');
   }
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
+  else if (a === 'au_signal') action('ouverture', null, '2099-01-01T00:00:00Z');
   else if (a === 'ouverture') { const v = $('#ouv').value; action('ouverture', null, v ? new Date(v).toISOString() : ''); }
   else if (a === 'ouvrir') { if (await oui('Ouvrir la chasse maintenant ?', 'Les éliminations et les accusations deviennent possibles tout de suite.', 'Ouvrir')) action('ouvrir'); }
   else if (a === 'vider_test') { if (await oui('Vider la partie test ?', 'Tous les joueurs de test sont supprimés.')) action('vider_test'); }
@@ -132,14 +134,16 @@ async function menuJoueur(j) {
   bt.push({ t: 'Renommer', v: 'renommer' });
   if (j.inscrit) bt.push({ t: 'Code oublié (il en recrée un)', v: 'reset_code' });
   bt.push({ t: 'Carte papier', v: 'carte' });
+  if (j.renonce) bt.push({ t: 'Remettre en jeu', v: 'remettre', cls: 'plein' });
   if (e === 'inscription') bt.push({ t: 'Supprimer', v: 'supprimer', cls: 'rouge' });
-  if (e === 'en_cours' && j.inscrit) bt.push({ t: 'Retirer (il ou elle part)', v: 'retirer', cls: 'rouge' });
+  if (e === 'en_cours' && j.inscrit && !j.renonce) bt.push({ t: 'Retirer (il ou elle part)', v: 'retirer', cls: 'rouge' });
   bt.push({ t: 'Fermer', v: null, cls: 'discret' });
   const c = await fenetre('<h3>' + esc(j.nom) + '</h3>', bt);
   if (c === 'renommer') { const n = await fenetre('<h3>Nouveau nom</h3><input value="' + esc(j.nom) + '">', [{ t: 'Enregistrer', v: 'champ', cls: 'rouge' }, { t: 'Annuler', v: null, cls: 'discret' }]); if (n && n.trim()) action('renommer', j.id, n.trim()); }
   else if (c === 'reset_code') action('reset_code', j.id).then(() => toast(j.nom + ' peut choisir un nouveau code'));
   else if (c === 'carte') window.open(lien('carte.html', 'nom=' + encodeURIComponent(j.nom)), '_blank');
   else if (c === 'supprimer') action('supprimer', j.id);
+  else if (c === 'remettre') action('remettre', j.id);
   else if (c === 'retirer') { if (await fenetre('<h3>Retirer ' + esc(j.nom) + ' ?</h3><p>Son tueur hérite de sa cible et de sa mission. Aucune élimination n\'est comptée.</p>', [{ t: 'Retirer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) action('retirer', j.id); }
 }
 

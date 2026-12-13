@@ -46,4 +46,6 @@ function qrSvg(texte, taille) {
   const q = qrcode(0, 'M'); q.addData(texte); q.make();
   return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace('<svg ', '<svg style="width:' + taille + ';height:' + taille + '" ');
 }
+// ouverture « au signal » : date très lointaine tant que l'organisateur n'a pas ouvert la chasse
+const auSignal = d => !!d && new Date(d).getFullYear() >= 2090;
 if (TEST) document.addEventListener('DOMContentLoaded', () => document.body.classList.add('mode-test'));

@@ -142,7 +142,7 @@ function dessiner() {
       (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta cible ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
       '<button class="btn rouge" id="tue" ' + (bloque || (md && md.etat !== 'refusee') ? 'disabled' : '') + '>J\'ai éliminé ma cible</button>' +
       (r.a_accuse ? '<p class="machine muted centre">Tu as déjà utilisé ton accusation.</p>' : '<button class="btn" id="accuse" ' + (bloque ? 'disabled' : '') + '>Accuser mon tueur</button>') +
-      (!r.ouvert && r.ouverture ? '<div class="verrou">La chasse ouvre ' + esc(FMT(r.ouverture)) + '.<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
+      (!r.ouvert && r.ouverture ? '<div class="verrou">' + (auSignal(r.ouverture) ? 'La chasse ouvrira pendant la soirée, au signal de l\'organisateur.' : 'La chasse ouvre ' + esc(FMT(r.ouverture)) + '.') + '<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
       victimes + '<button class="mini" id="abandon">Abandonner la partie</button>';
   }
   h += '<div class="centre"><button class="mini" id="sortir" style="display:inline-block">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
@@ -176,9 +176,11 @@ document.addEventListener('contextmenu', e => { if (montre) e.preventDefault(); 
 function bilanHtml(r) {
   const bl = r.bilan || { survivants: [], classement: [] };
   const top = bl.classement[0];
+  const v = bl.vainqueurs || [];
   return '<div class="carte centre"><div class="grand">Fin de la partie</div>' +
-    (bl.survivants.length ? '<p class="machine">' + (bl.survivants.length > 1 ? 'Survivants' : 'Dernier survivant') + ' : ' + bl.survivants.map(esc).join(', ') + '</p>' : '') +
-    (top && top.kills ? '<p class="machine">Meilleur tueur : ' + esc(top.nom) + ' (' + top.kills + ')</p>' : '') + '</div>' +
+    (v.length ? '<div class="lbl">' + (v.length > 1 ? 'Vainqueurs ex æquo' : 'Vainqueur') + '</div><div class="cible" style="font-size:36px">' + v.map(esc).join(', ') + '</div>' +
+      '<p class="machine muted">' + (bl.kills_vainqueur || 0) + ' élimination' + (bl.kills_vainqueur > 1 ? 's' : '') + ', toujours en vie</p>' : '') +
+    (bl.survivants.length > v.length ? '<p class="machine" style="font-size:14px">Survivants : ' + bl.survivants.map(esc).join(', ') + '</p>' : '') + '</div>' +
     '<div class="carte"><div class="lbl">Classement des tueurs</div><ol class="classement">' +
     bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' ☾' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
 }

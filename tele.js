@@ -40,14 +40,16 @@ function dessiner() {
     '<div class="etaient" style="margin-top:6vh;font-size:2.4vh;line-height:1.6;letter-spacing:.05em">Qui ? Personne ne le sait.<br>Méfie-toi de tout le monde.</div></div>';
   if (t.etat === 'finie') {
     const b = t.bilan || { survivants: [], classement: [] }, top = b.classement[0];
-    app.innerHTML = '<div class="ecran"><div class="col"><div class="carton"><div class="h">— FIN —</div><div class="t" style="font-size:4vh;color:var(--os2)">' + (b.survivants.length > 1 ? 'Survivants' : 'Dernier survivant') + '</div>' +
-      '<div class="t" style="font-size:' + (b.survivants.length > 2 ? '4.4vh' : '8vh') + ';color:var(--sang2)">' + (b.survivants.map(esc).join(', ') || '—') + '</div></div>' +
-      (top && top.kills ? '<div class="carton"><div class="t" style="font-size:4vh;color:var(--os2)">Meilleur tueur</div><div class="t" style="font-size:7vh;color:var(--sang2)">' + esc(top.nom) + '</div><div class="m">' + top.kills + ' élimination' + (top.kills > 1 ? 's' : '') + '</div></div>' : '') + '</div>' +
+    const v = b.vainqueurs || [];
+    app.innerHTML = '<div class="ecran"><div class="col"><div class="carton"><div class="h">— FIN —</div><div class="t" style="font-size:4vh;color:var(--os2)">' + (v.length > 1 ? 'Vainqueurs ex æquo' : 'Vainqueur') + '</div>' +
+      '<div class="t" style="font-size:' + (v.length > 2 ? '4.4vh' : '8vh') + ';color:var(--sang2)">' + (v.map(esc).join(', ') || '—') + '</div>' +
+      '<div class="m">' + (b.kills_vainqueur || 0) + ' élimination' + (b.kills_vainqueur > 1 ? 's' : '') + ', toujours en vie</div></div>' +
+      (b.survivants.length > v.length ? '<div class="carton petit"><div class="t">Autres survivants : ' + b.survivants.filter(x => !v.includes(x)).map(esc).join(', ') + '</div></div>' : '') + '</div>' +
       '<div class="col"><div class="etaient">Classement des tueurs</div><ol class="classement">' + b.classement.slice(0, 10).map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' ☾' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
       '<div class="col"><div class="etaient">Ce qui s\'est passé</div><div style="margin-top:2vh;overflow:hidden">' + t.fil.slice(0, 8).map(e => { const p = phrase(e); return '<div class="carton petit"><div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '') + '</div>'; }).join('') + '</div></div></div>';
     return;
   }
-  const milieu = '<div class="col">' + (!t.ouvert && t.ouverture ? '<div class="carton"><div class="h">— BIENTÔT —</div><div class="t">La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })() + '</div><div class="m">Regarde ta mission… et prépare-toi discrètement.</div></div>' : '') +
+  const milieu = '<div class="col">' + (!t.ouvert && t.ouverture ? '<div class="carton"><div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse ouvrira au signal de l\'organisateur' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div><div class="m">Regarde ta mission… et prépare-toi discrètement.</div></div>' : '') +
     (t.fil.length ? cartons(5) : (t.ouvert ? '<div class="carton petit"><div class="t">Personne n\'est encore tombé…</div></div>' : '')) + '</div>';
   app.innerHTML = '<div class="ecran">' + gauche + milieu + '<div class="col"><div class="logo-t">KILLER</div>' + qr('22vh') + '<div class="lien">Pas encore inscrit ? Scanne.</div></div></div>';
 }
