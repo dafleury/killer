@@ -600,7 +600,19 @@ begin
       dernier_kill = null, elimine_par = null, elimine_a = null where partie_id = p_partie;
     delete from killer_demandes where partie_id = p_partie;
     delete from killer_evenements where partie_id = p_partie;
+    update killer_missions set active = true where partie_id = p_partie;   -- la boîte est remise à neuf
     update killer_parties set etat = 'inscription', lance_a = null, fini_a = null where id = p_partie;
+
+  elsif p_action = 'nouvelle_partie' then
+    -- tout recommence : joueurs, codes, missions, fil et demandes sont effacés ; retour aux inscriptions
+    delete from killer_demandes where partie_id = p_partie;
+    delete from killer_evenements where partie_id = p_partie;
+    update killer_parties set orga_joueur_id = null where id = p_partie;
+    update killer_joueurs set cible_id = null, elimine_par = null, mission_id = null where partie_id = p_partie;
+    delete from killer_missions where partie_id = p_partie;
+    delete from killer_joueurs where partie_id = p_partie;
+    update killer_parties set etat = 'inscription', lance_a = null, fini_a = null,
+      ouverture = case when p_partie = 'vraie' then '2099-01-01 00:00:00+00'::timestamptz end where id = p_partie;
 
   elsif p_action = 'faux_joueurs' then
     if p_partie <> 'test' then return json_build_object('ok', false, 'err', 'Réservé à la partie test'); end if;

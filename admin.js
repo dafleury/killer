@@ -75,7 +75,8 @@ function dessiner() {
       '<details style="margin-top:6px"><summary>Programmer une heure</summary><input type="datetime-local" id="ouv" value="' + (A.ouverture && !auSignal(A.ouverture) ? versLocal(A.ouverture) : '') + '"> ' +
       '<button class="btn petit" data-a="ouverture">Enregistrer</button><button class="btn petit discret" data-a="au_signal">Revenir à « à mon signal »</button></details></div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
-    (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Réinitialiser (garder les inscrits)</button>' : '') + '</div>');
+    (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Rejouer avec les mêmes joueurs</button>' : '') +
+    '<button class="btn petit discret" data-a="nouvelle_partie">Nouvelle partie (tout effacer)</button>' + '</div>');
 
   zone('z-dem', A.demandes.length ? '<div class="carte"><h3>À arbitrer</h3>' + A.demandes.map(d =>
     '<div class="demande"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
@@ -115,10 +116,14 @@ async function clic(ev) {
     if (await oui('Lancer la partie ?', n + ' joueurs inscrits. La boucle est tirée au hasard, personne ne la voit. Chacun pourra voir sa mission tout de suite ; les éliminations attendront l\'ouverture de la chasse. Les noms non inscrits restent hors jeu (ils pourront rejoindre en s\'inscrivant).', 'Lancer')) action('lancer');
   } else if (a === 'terminer') { if (await oui('Terminer la partie ?', 'Le classement est révélé sur la télé et les téléphones. En cas d\'erreur, tu pourras reprendre la partie.', 'Terminer')) action('terminer'); }
   else if (a === 'reinitialiser') {
-    if (await oui('Réinitialiser ?', 'Tout le monde redevient vivant, les éliminations et le fil sont effacés. Les inscriptions et les codes sont gardés.', 'Réinitialiser')
+    if (await oui('Rejouer avec les mêmes joueurs ?', 'Retour aux inscriptions : tout le monde redevient vivant, les éliminations et le fil sont effacés. Les joueurs, leurs codes et leurs missions sont gardés ; chacun peut modifier ses missions avant le lancement.', 'Rejouer')
       && (TEST || await oui('Vraiment ?', 'C\'est la vraie partie.', 'Oui, réinitialiser'))) action('reinitialiser');
   }
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
+  else if (a === 'nouvelle_partie') {
+    if (await oui('Nouvelle partie ?', 'Tout est effacé : joueurs, codes, missions et historique. Chacun devra se réinscrire avec son prénom.', 'Tout effacer')
+      && await oui('Vraiment tout effacer ?', 'Impossible de revenir en arrière.', 'Oui, tout effacer')) { await action('nouvelle_partie'); toast('Nouvelle partie prête : inscriptions ouvertes'); }
+  }
   else if (a === 'au_signal') { if (A.etat !== 'en_cours' || await oui('Fermer la chasse ?', 'Plus personne ne peut éliminer ni accuser jusqu\'à ce que tu la rouvres. Les cibles et missions restent visibles.', 'Fermer')) action('ouverture', null, '2099-01-01T00:00:00Z'); }
   else if (a === 'reprendre') { if (await oui('Reprendre la partie ?', 'Elle repart là où elle en était, avec les mêmes cibles.', 'Reprendre')) action('reprendre'); }
   else if (a === 'ouverture') { const v = $('#ouv').value; action('ouverture', null, v ? new Date(v).toISOString() : ''); }
