@@ -519,7 +519,7 @@ begin
   return json_build_object('ok', true, 'parties', coalesce((select json_agg(json_build_object('id', pa.id, 'nom', pa.nom, 'cree_a', pa.cree_a, 'etat', pa.etat,
       'archivee', pa.archivee, 'nb', (select count(*) from killer_joueurs j where j.partie_id = pa.id and j.code is not null),
       'vainqueurs', case when pa.etat = 'finie' then killer__bilan(pa.id) -> 'vainqueurs' end) order by pa.cree_a desc)
-    from killer_parties pa where pa.espace = p_partie), '[]'));
+    from killer_parties pa where pa.espace = p_partie and pa.id <> 'vraie-idees'), '[]'));
 end $$;
 
 -- Récit complet d'une partie terminée (ou de n'importe quelle partie si l'organisateur n'y joue pas)
@@ -1033,6 +1033,43 @@ delete from killer_profils p where p.espace = 'vraie' and p.code is null
 insert into killer_profils (espace, nom) select 'vraie', 'David' where not exists (select 1 from killer_profils where espace = 'vraie' and nom = 'David');
 update killer_parties set orga_profil_id = (select id from killer_profils where espace = 'vraie' and nom = 'David' limit 1)
   where id = 'vraie' and orga_profil_id is null and archivee = false;
+
+-- banque de départ : 30 idées de façons de tuer, rangées dans une « partie » archivée, à reprendre depuis l'admin
+insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('vraie-idees', 'vraie', 'Idées de départ', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
+insert into killer_missions (texte, partie_id)
+select t, 'vraie-idees' from (values
+  ('Lui faire dire « échec et mat »'),
+  ('Lui faire tenir un meeple dans la main'),
+  ('Lui faire lancer un dé que tu lui tends'),
+  ('Lui faire mélanger un paquet de cartes'),
+  ('Lui faire couper un paquet de cartes que tu lui présentes'),
+  ('Lui faire tirer une carte au hasard dans ton paquet'),
+  ('Lui faire retourner un sablier'),
+  ('Lui faire choisir une couleur de pion pour toi'),
+  ('Lui faire dire « à toi de jouer »'),
+  ('Lui faire citer son jeu de société préféré'),
+  ('Lui faire lire à voix haute une phrase d''une règle du jeu'),
+  ('Lui faire compter des points à voix haute'),
+  ('Lui faire ranger un élément dans une boîte de jeu'),
+  ('Lui faire dire le mot « tricheur »'),
+  ('Lui faire expliquer une règle de jeu'),
+  ('Trinquer avec lui ou elle'),
+  ('Lui faire goûter un plat que tu lui tends'),
+  ('Lui faire te servir à boire'),
+  ('Lui faire te dire l''heure'),
+  ('Lui taper dans la main'),
+  ('Lui faire te prendre en photo avec ton téléphone'),
+  ('Lui faire chanter ou fredonner au moins une phrase d''une chanson'),
+  ('Lui faire dire « Joyeux Noël »'),
+  ('Lui faire tenir ton verre ou ton assiette'),
+  ('Lui faire mettre un bonnet ou un chapeau'),
+  ('Lui faire te raconter une blague'),
+  ('Lui faire épeler un mot'),
+  ('Lui faire deviner un chiffre entre 1 et 10'),
+  ('Lui faire dire ton prénom'),
+  ('Lui faire te souhaiter « bonne chance »')
+) as i(t)
+where not exists (select 1 from killer_missions where partie_id = 'vraie-idees');
 
 -- ---------- Mot de passe organisateur : remplace CHANGE_MOI (au moins 4 caractères) — seulement à la toute première installation ----------
 update killer_espaces set mdp = extensions.crypt('CHANGE_MOI', extensions.gen_salt('bf', 6)) where mdp is null;
