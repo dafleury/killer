@@ -297,5 +297,6 @@ async function menuJoueur(j) {
   else if (c === 'retirer') { if (await fenetre('<h3>Retirer ' + esc(j.nom) + ' ?</h3><p>Son tueur hérite de sa cible et de sa mission. Aucune élimination n\'est comptée.</p>', [{ t: 'Retirer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) action('retirer', j.id); }
 }
 
+{ const v = $('#vers-joueur'); if (v) v.href = lien('index.html'); }   // retour à la page joueur (mode test conservé)
 if (code) charger(); else ecranCode();
 setInterval(() => { if (!document.hidden) charger(); }, 4000);
