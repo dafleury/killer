@@ -1001,11 +1001,7 @@ update killer_parties set espace = id where espace is null and id in ('vraie', '
 update killer_parties set nom = case id when 'vraie' then 'Soirée tournoi du 19/12/2026' else 'Partie test' end where nom is null and id in ('vraie', 'test');
 update killer_parties set ouverture = '2099-01-01 00:00:00+00' where id = 'vraie' and ouverture = '2026-12-19 18:00:00+01';
 
-insert into killer_joueurs (partie_id, nom)
-select 'vraie', n from unnest(array['Steph','Mélanie','Olivier','Marie','Matthieu','Claire','Benoît','Florence','Hervé','Céline',
-  'Élise (adulte)','Sophie','Marianne','David','Paul','Anna','Élise (enfant)']) n
-where not exists (select 1 from killer_joueurs where partie_id = 'vraie') and not exists (select 1 from killer_profils where espace = 'vraie');
-
+-- (plus de noms pré-remplis : chacun crée son profil en tapant son prénom)
 -- chaque joueur existant reçoit un profil permanent (même nom, même code)
 do $$
 declare j record; pid int; esp text;
@@ -1021,6 +1017,20 @@ update killer_missions m set auteur_profil_id = j.profil_id from killer_joueurs 
 update killer_parties p set orga_profil_id = j.profil_id from killer_joueurs j where j.id = p.orga_joueur_id and p.orga_profil_id is null;
 update killer_missions m set connue_orga = true from killer_parties p where p.id = m.partie_id and p.orga_profil_id is not null and m.auteur_profil_id = p.orga_profil_id;
 -- l'organisateur joue sous le profil « David » dans la partie du 19/12
+update killer_parties set orga_profil_id = (select id from killer_profils where espace = 'vraie' and nom = 'David' limit 1)
+  where id = 'vraie' and orga_profil_id is null and archivee = false;
+
+-- nettoyage des 16 noms pré-remplis de la première version, s'ils n'ont jamais été utilisés (« David » est gardé : c'est l'organisateur)
+delete from killer_joueurs j using killer_profils p
+  where j.profil_id = p.id and j.partie_id = 'vraie' and p.espace = 'vraie' and p.code is null and j.code is null
+    and (select etat from killer_parties where id = 'vraie') = 'inscription'
+    and p.nom in ('Steph','Mélanie','Olivier','Marie','Matthieu','Claire','Benoît','Florence','Hervé','Céline','Élise (adulte)','Sophie','Marianne','Paul','Anna','Élise (enfant)')
+    and not exists (select 1 from killer_missions m where m.auteur_id = j.id);
+delete from killer_profils p where p.espace = 'vraie' and p.code is null
+  and p.nom in ('Steph','Mélanie','Olivier','Marie','Matthieu','Claire','Benoît','Florence','Hervé','Céline','Élise (adulte)','Sophie','Marianne','Paul','Anna','Élise (enfant)')
+  and not exists (select 1 from killer_joueurs j where j.profil_id = p.id);
+-- l'organisateur « David » existe toujours, même sur une installation neuve
+insert into killer_profils (espace, nom) select 'vraie', 'David' where not exists (select 1 from killer_profils where espace = 'vraie' and nom = 'David');
 update killer_parties set orga_profil_id = (select id from killer_profils where espace = 'vraie' and nom = 'David' limit 1)
   where id = 'vraie' and orga_profil_id is null and archivee = false;
 
