@@ -44,7 +44,9 @@ function toast(t) {
 function qrSvg(texte, taille) {
   if (typeof qrcode !== 'function') return '';
   const q = qrcode(0, 'M'); q.addData(texte); q.make();
-  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace('<svg ', '<svg style="width:' + taille + ';height:' + taille + '" ');
+  // couleurs de l'ambiance (fond parchemin, modules nuit), marge minimale
+  return q.createSvgTag({ cellSize: 4, margin: 1, scalable: true }).replace(/fill="white"/g, 'fill="#e6d6ae"').replace(/fill="black"/g, 'fill="#0d1118"')
+    .replace('<svg ', '<svg style="width:' + taille + ';height:' + taille + ';display:block;border-radius:2px" ');
 }
 // ouverture « au signal » : date très lointaine tant que l'organisateur n'a pas ouvert la chasse
 const auSignal = d => !!d && new Date(d).getFullYear() >= 2090;

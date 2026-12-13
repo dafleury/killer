@@ -31,7 +31,7 @@ function dessiner() {
   if (t.etat === 'aucune') {
     app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col" style="justify-content:center"><div class="logo-t" style="text-align:left;margin-top:0;font-size:12vh">KILLER</div>' +
       '<div class="etaient" style="margin-top:3vh">La prochaine partie se prépare…</div></div>' +
-      '<div class="col" style="align-items:center;justify-content:center">' + qr('40vh') + '<div class="lien">' + esc(URLJ) + '</div></div></div>';
+      '<div class="col" style="align-items:center;justify-content:center">' + qr('28vh') + '<div class="lien">' + esc(URLJ) + '</div></div></div>';
     return;
   }
   if (t.etat === 'inscription') {
@@ -39,7 +39,7 @@ function dessiner() {
       '<div class="etaient" style="margin:2vh 0 5vh">' + esc(t.nom || '') + '</div>' +
       '<div class="carton" style="text-align:left"><div class="t" style="font-size:4.4vh">Scanne le code, choisis ton nom et un code secret.</div></div>' +
       '<div class="etaient">Inscrits · ' + t.inscrits.length + ' &nbsp;·&nbsp; ' + t.nb_missions + ' façons de tuer proposées</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
-      '<div class="col" style="align-items:center;justify-content:center"><div class="qr" style="margin:0">' + qrSvg(URLJ, '56vh') + '</div><div class="lien" style="text-align:center">' + esc(URLJ) + '</div></div></div>';
+      '<div class="col" style="align-items:center;justify-content:center"><div class="qr" style="margin:0">' + qrSvg(URLJ, '36vh') + '</div><div class="lien" style="text-align:center">' + esc(URLJ) + '</div></div></div>';
     return;
   }
   const n = t.nb_survivants;
@@ -58,7 +58,7 @@ function dessiner() {
   }
   const milieu = '<div class="col">' + (!t.ouvert && t.ouverture ? '<div class="carton"><div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse ouvrira au signal de l\'organisateur' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div><div class="m">Regarde ta mission… et prépare-toi discrètement.</div></div>' : '') +
     (t.fil.length ? cartons(5) : (t.ouvert ? '<div class="carton petit"><div class="t">Personne n\'est encore tombé…</div></div>' : '')) + '</div>';
-  app.innerHTML = '<div class="ecran">' + gauche + milieu + '<div class="col"><div class="logo-t">KILLER</div>' + qr('22vh') + '<div class="lien">Pas encore inscrit ? Scanne.</div></div></div>';
+  app.innerHTML = '<div class="ecran">' + gauche + milieu + '<div class="col"><div class="logo-t">KILLER</div>' + qr('14vh') + '<div class="lien">Pas encore inscrit ? Scanne.</div></div></div>';
 }
 
 async function charger() {
