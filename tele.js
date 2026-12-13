@@ -70,4 +70,16 @@ async function charger() {
     T = t; dessiner();
   } catch (e) { if (!T) app.innerHTML = '<p class="centre muted" style="margin-top:40vh;position:relative;z-index:1">Connexion…</p>'; }
 }
+// corbeaux : un ou deux traversent l'écran toutes les 30 à 60 secondes, une nuée à chaque élimination
+const CORBEAU = '<svg viewBox="0 0 44 18"><path class="a1" fill="#050607" d="M0 6 Q9 -2 19 6 Q22 3 25 6 Q35 -2 44 6 Q34 5 25 11 L23 15 L21 11 Q10 5 0 6Z"/><path class="a2" fill="#050607" d="M0 14 Q9 10 19 8 Q22 5 25 8 Q35 10 44 14 Q34 11 25 12 L23 16 L21 12 Q10 11 0 14Z"/></svg>';
+function corbeau(retard) {
+  const c = document.createElement('div'); c.className = 'corbeau'; c.innerHTML = CORBEAU;
+  const taille = 0.7 + Math.random() * 0.8, duree = 9 + Math.random() * 7;
+  c.style.cssText = 'left:105vw;top:' + (6 + Math.random() * 38) + 'vh;width:' + (7 * taille) + 'vh;height:' + (3 * taille) + 'vh;animation-duration:' + duree + 's;animation-delay:' + (retard || 0) + 's';
+  document.body.appendChild(c); setTimeout(() => c.remove(), (duree + (retard || 0)) * 1000 + 500);
+}
+function prochainCorbeau() { setTimeout(() => { corbeau(); if (Math.random() < 0.4) corbeau(1.2); prochainCorbeau(); }, (30 + Math.random() * 30) * 1000); }
+prochainCorbeau(); setTimeout(corbeau, 4000);
+const _flash = flash; flash = function (e, reste) { for (let i = 0; i < 7; i++) corbeau(i * 0.25); _flash(e, reste); };
+
 charger(); setInterval(charger, 3000);
