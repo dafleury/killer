@@ -29,8 +29,8 @@ function ecranNoms(msg, nom, erreur, confirmer) {
       ? '<h2 style="font-size:28px">Bienvenue, ' + esc(nom) + '</h2><p class="machine" style="line-height:1.45">C\'est ta première fois : retape ton code pour le confirmer, et retiens-le bien. Il te servira pour revenir, même depuis un autre téléphone.</p>' +
         '<input class="code" id="c2" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">'
       : '<div class="lbl">Ton prénom</div><input id="prenom" maxlength="30" autocomplete="given-name" autocapitalize="words" value="' + esc(nom || '') + '" placeholder="Ex. : Marie">' +
-        '<div class="lbl" style="margin-top:10px">Ton code secret (4 chiffres)</div><input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">' +
-        '<p class="machine muted" style="font-size:13px;margin:6px 0 0">Première fois ? Choisis-le maintenant. Déjà inscrit ? Tape le tien.</p>') +
+        '<div class="lbl" style="margin-top:10px">Choisis ton code secret (4 chiffres)</div><input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">' +
+        '<p class="machine muted" style="font-size:13px;margin:6px 0 0">Première fois : invente 4 chiffres. Déjà venu : retape les mêmes.</p>') +
     (erreur ? '<p class="etat rouge">' + esc(erreur) + '</p>' : '') +
     '<button class="btn rouge" id="ok">' + (confirmer ? 'Je m\'inscris' : 'Entrer') + '</button>' +
     (confirmer ? '<button class="btn discret" id="retour">Ce n\'est pas moi</button>' : '') + '</div>' +
@@ -125,7 +125,9 @@ function recu(r) {
   if (r.contre_moi && !(avant && avant.contre_moi)) vibrer([400, 150, 400]);
   dessiner();
 }
-const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} };
+const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} eclair(); };
+// éclair rouge à l'écran (marche aussi sur iPhone, qui ne sait pas vibrer)
+function eclair() { const f = document.createElement('div'); f.className = 'eclair'; document.body.appendChild(f); setTimeout(() => f.remove(), 1600); }
 
 // ---------- Affichage ----------
 const FMT = d => { const x = new Date(d); return x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); };
