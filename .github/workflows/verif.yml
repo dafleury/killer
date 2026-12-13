@@ -17,5 +17,7 @@ jobs:
           done
           echo "== lecture directe d'une table (doit être refusée)"
           curl -s "$U/rest/v1/killer_joueurs?select=*" -H "apikey: $K" -H "Authorization: Bearer $K" | head -c 300; echo
-          echo "== mauvais code organisateur (doit être refusé)"
-          curl -s -X POST "$U/rest/v1/rpc/killer_admin" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
+          echo "== banque (fonction présente : doit répondre « code » avec un faux mot de passe)"
+          curl -s -X POST "$U/rest/v1/rpc/killer_admin_banque" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
+          echo "== accueil (fonction présente)"
+          curl -s -X POST "$U/rest/v1/rpc/killer_accueil" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"vraie","p_profil":0,"p_code":"0000"}'; echo
