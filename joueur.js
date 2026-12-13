@@ -11,7 +11,7 @@ const ecrire = (k, v) => { if (BORNE) { memo[k] = v; return; } try { localStorag
 const effacer = k => { if (BORNE) { delete memo[k]; return; } try { localStorage.removeItem(k); } catch (e) {} };
 
 const app = $('#app');
-const ERR = { code: 'Code incorrect', bloque: 'Trop d\'essais : réessaie dans 5 minutes', pas_inscrit: 'Ton code a été réinitialisé : choisis-en un nouveau', inconnu: 'Joueur inconnu' };
+const ERR = { code: 'Code incorrect', bloque: 'Trop d\'essais : réessaie dans 5 minutes', pas_inscrit: 'Ton code a été réinitialisé : retape ton prénom et choisis-en un nouveau', inconnu: 'Joueur inconnu' };
 
 function deconnecter(msg) {
   moi = null; D = null; effacer(CLE_LS); effacer(CLE_LS + '_cible'); montre = false;
@@ -19,52 +19,58 @@ function deconnecter(msg) {
   ecranNoms(msg);
 }
 
-// ---------- Choix du nom / inscription ----------
-async function ecranNoms(msg) {
-  let r;
-  try { r = await rpc('killer_noms', { p_partie: PARTIE }); } catch (e) { app.innerHTML = '<p class="etat rouge">Connexion impossible. Vérifie ton réseau puis recharge la page.</p>'; return; }
-  const js = r.joueurs || [];
+// ---------- Entrée : prénom tapé + code ----------
+function ecranNoms(msg, nom, erreur, confirmer) {
   app.innerHTML = (msg ? '<p class="etat">' + esc(msg) + '</p>' : '') +
-    (BORNE ? '<p class="etat">Téléphone partagé : tu seras déconnecté·e automatiquement après 1 minute.</p>' : '') +
-    '<h2 style="font-size:22px;margin:6px 0 10px">Qui es-tu ?</h2>' +
-    '<div class="noms">' + js.map(j => '<button class="nom ' + (j.inscrit ? 'inscrit' : '') + '" data-id="' + j.id + '" data-nom="' + esc(j.nom) + '" data-ins="' + (j.inscrit ? 1 : 0) + '">' +
-      esc(j.nom) + '<small>' + (j.inscrit ? 'inscrit·e · se connecter' : 'pas encore inscrit·e') + '</small></button>').join('') + '</div>' +
-    '<p class="machine muted centre" style="font-size:13px">Ton nom n\'y est pas ? Demande à David de t\'ajouter.</p>' +
-    (TEST ? '<div class="carte"><b>Test :</b> les faux joueurs ont le code 0000.<select id="test-qui"><option value="">Jouer en tant que…</option>' +
-      js.filter(j => j.inscrit).map(j => '<option value="' + j.id + '">' + esc(j.nom) + '</option>').join('') + '</select></div>' : '');
-  app.querySelectorAll('.nom').forEach(b => b.onclick = () => ecranCode(+b.dataset.id, b.dataset.nom, b.dataset.ins === '1'));
-  const tq = $('#test-qui'); if (tq) tq.onchange = () => { if (!tq.value) return; const o = tq.selectedOptions[0]; connecter(+tq.value, o.textContent, '0000'); };
-}
-
-function ecranCode(id, nom, inscrit, erreur) {
-  app.innerHTML = '<div class="carte"><h2 style="font-size:26px">' + esc(nom) + '</h2>' +
-    (inscrit ? '<p>Entre ton code à 4 chiffres.</p><input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off">'
-      : '<p>Choisis un code secret à 4 chiffres. Retiens-le : il te servira si tu changes de téléphone.</p>' +
-        '<input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">' +
-        '<p class="muted" style="margin:6px 0 0">Encore une fois :</p><input class="code" id="c2" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">') +
+    (BORNE ? '<p class="etat">Téléphone partagé : tu seras déconnecté automatiquement après 1 minute.</p>' : '') +
+    '<div class="carte">' +
+    (confirmer
+      ? '<h2 style="font-size:28px">Bienvenue, ' + esc(nom) + '</h2><p class="machine" style="line-height:1.45">C\'est ta première fois : retape ton code pour le confirmer, et retiens-le bien. Il te servira pour revenir, même depuis un autre téléphone.</p>' +
+        '<input class="code" id="c2" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">'
+      : '<div class="lbl">Ton prénom</div><input id="prenom" maxlength="30" autocomplete="given-name" autocapitalize="words" value="' + esc(nom || '') + '" placeholder="Ex. : Marie">' +
+        '<div class="lbl" style="margin-top:10px">Ton code secret (4 chiffres)</div><input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">' +
+        '<p class="machine muted" style="font-size:13px;margin:6px 0 0">Première fois ? Choisis-le maintenant. Déjà inscrit ? Tape le tien.</p>') +
     (erreur ? '<p class="etat rouge">' + esc(erreur) + '</p>' : '') +
-    '<button class="btn rouge" id="ok">' + (inscrit ? 'Me connecter' : 'Je m\'inscris') + '</button>' +
-    '<button class="btn discret" id="retour">Ce n\'est pas moi</button></div>';
-  setTimeout(() => $('#c1').focus(), 50);
-  $('#retour').onclick = () => ecranNoms();
-  $('#ok').onclick = async () => {
-    const c1 = $('#c1').value.trim();
-    if (!/^\d{4}$/.test(c1)) return ecranCode(id, nom, inscrit, 'Le code doit faire 4 chiffres');
-    if (!inscrit) {
-      if ($('#c2').value.trim() !== c1) return ecranCode(id, nom, inscrit, 'Les deux codes ne sont pas identiques');
+    '<button class="btn rouge" id="ok">' + (confirmer ? 'Je m\'inscris' : 'Entrer') + '</button>' +
+    (confirmer ? '<button class="btn discret" id="retour">Ce n\'est pas moi</button>' : '') + '</div>' +
+    (TEST ? '<div class="carte"><b class="machine">Test :</b> <span class="machine muted">les faux joueurs ont le code 0000.</span><select id="test-qui"><option value="">Jouer en tant que…</option></select></div>' : '');
+  const champ = $(confirmer ? '#c2' : (nom ? '#c1' : '#prenom')); setTimeout(() => champ && champ.focus(), 50);
+  const go = async () => {
+    if (confirmer) {
+      if ($('#c2').value.trim() !== confirmer) return ecranNoms(msg, nom, 'Ce n\'est pas le même code. Recommence.');
       try {
-        const r = await rpc('killer_inscrire', { p_partie: PARTIE, p_id: id, p_code: c1 });
-        if (!r.ok) return ecranCode(id, nom, inscrit, r.err);
-      } catch (e) { return ecranCode(id, nom, inscrit, 'Problème de connexion, réessaie'); }
+        const r = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: nom, p_code: confirmer, p_creer: true });
+        if (!r.ok) return ecranNoms(msg, nom, r.err);
+        return connecter(r.id, r.nom, confirmer);
+      } catch (e) { return ecranNoms(msg, nom, 'Problème de connexion, réessaie'); }
     }
-    connecter(id, nom, c1, () => ecranCode(id, nom, inscrit, 'Code incorrect'));
+    const n = $('#prenom').value.trim(), c = $('#c1').value.trim();
+    if (n.length < 2) return ecranNoms(msg, n, 'Tape ton prénom');
+    if (!/^\d{4}$/.test(c)) return ecranNoms(msg, n, 'Le code doit faire 4 chiffres');
+    try {
+      const r = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: n, p_code: c, p_creer: false });
+      if (r.ok) return connecter(r.id, r.nom, c);
+      if (r.err === 'nouveau') return ecranNoms(msg, r.nom, null, c);
+      if (r.err === 'pris') return ecranNoms(msg, n, 'Code incorrect pour « ' + r.nom + ' ». Si ce n\'est pas toi, ajoute l\'initiale de ton nom (ex. : ' + r.nom + ' M.).');
+      return ecranNoms(msg, n, r.err);
+    } catch (e) { return ecranNoms(msg, n, 'Problème de connexion, réessaie'); }
   };
+  $('#ok').onclick = go;
+  app.querySelectorAll('input').forEach(x => x.onkeydown = e => { if (e.key === 'Enter') go(); });
+  if ($('#retour')) $('#retour').onclick = () => ecranNoms();
+  const tq = $('#test-qui');
+  if (tq) {
+    rpc('killer_noms', { p_partie: PARTIE }).then(r => {
+      tq.innerHTML += (r.joueurs || []).filter(j => j.inscrit).map(j => '<option value="' + j.id + '">' + esc(j.nom) + '</option>').join('');
+    }).catch(() => {});
+    tq.onchange = () => { if (!tq.value) return; const o = tq.selectedOptions[0]; connecter(+tq.value, o.textContent, '0000'); };
+  }
 }
 
-async function connecter(id, nom, code, siErreur) {
+async function connecter(id, nom, code) {
   try {
     const r = await rpc('killer_moi', { p_id: id, p_code: code });
-    if (!r.ok) { if (siErreur && r.err === 'code') return siErreur(); return ecranCode(id, nom, r.err !== 'pas_inscrit', ERR[r.err] || r.err); }
+    if (!r.ok) return ecranNoms(null, nom, ERR[r.err] || r.err);
     moi = { id, code, nom }; ecrire(CLE_LS, moi); recu(r);
   } catch (e) { toast('Problème de connexion'); }
 }

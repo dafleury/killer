@@ -134,7 +134,7 @@ language plpgsql security definer set search_path = public as $$
 begin perform pg_advisory_xact_lock(hashtext('killer_' || coalesce(p_partie, ''))); end $$;
 
 create or replace function killer__norm(t text) returns text
-language sql immutable as $$ select regexp_replace(lower(coalesce(t, '')), '[^a-z0-9àâäéèêëîïôöùûüçœ]', '', 'g') $$;
+language sql immutable as $$ select regexp_replace(translate(lower(coalesce(t, '')), 'àâäáãéèêëíìîïóòôöõúùûüçñœ', 'aaaaaeeeeiiiiooooouuuucno'), '[^a-z0-9]', '', 'g') $$;
 
 -- Une mission est interdite contre une cible si la cible l'a écrite, ou a écrit une mission au même texte
 create or replace function killer__interdite(p_mission int, p_cible int) returns boolean
@@ -284,6 +284,34 @@ create or replace function killer__ouvert(p_partie text) returns boolean
 language sql security definer set search_path = public as $$
   select coalesce((select ouverture is null or ouverture <= now() from killer_parties where id = p_partie), true)
 $$;
+
+-- Entrée par prénom tapé + code : inscription la première fois, reconnexion ensuite
+create or replace function killer_entrer(p_partie text, p_nom text, p_code text, p_creer boolean) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare n text := trim(regexp_replace(coalesce(p_nom, ''), '\s+', ' ', 'g')); j killer_joueurs; v text; e text;
+begin
+  if length(n) < 2 or length(n) > 30 then return json_build_object('ok', false, 'err', 'Tape ton prénom (2 à 30 caractères)'); end if;
+  if p_code !~ '^[0-9]{4}$' then return json_build_object('ok', false, 'err', 'Le code doit faire 4 chiffres'); end if;
+  perform killer__verrou(p_partie);
+  select etat into e from killer_parties where id = p_partie;
+  if e is null then return json_build_object('ok', false, 'err', 'Partie inconnue'); end if;
+  select * into j from killer_joueurs where partie_id = p_partie and killer__norm(nom) = killer__norm(n) order by (code is not null) desc, id limit 1;
+  if found and j.code is not null then
+    v := killer__verif(j.id, p_code);
+    if v = 'ok' then return json_build_object('ok', true, 'id', j.id, 'nom', j.nom); end if;
+    if v = 'bloque' then return json_build_object('ok', false, 'err', 'Trop d''essais : réessaie dans 5 minutes'); end if;
+    return json_build_object('ok', false, 'err', 'pris', 'nom', j.nom);
+  end if;
+  if not coalesce(p_creer, false) then return json_build_object('ok', false, 'err', 'nouveau', 'nom', coalesce(j.nom, upper(left(n, 1)) || substr(n, 2))); end if;
+  if e = 'finie' then return json_build_object('ok', false, 'err', 'La partie est terminée'); end if;
+  if not found then
+    insert into killer_joueurs (partie_id, nom) values (p_partie, upper(left(n, 1)) || substr(n, 2)) returning * into j;
+  end if;
+  update killer_joueurs set code = crypt(p_code, gen_salt('bf', 6)), essais = 0, bloque_jusqu = null where id = j.id;
+  -- arrivée en cours de partie : insertion dans la boucle
+  if e = 'en_cours' and j.statut = 'vivant' and j.cible_id is null then perform killer__inserer(j.id); end if;
+  return json_build_object('ok', true, 'id', j.id, 'nom', j.nom, 'nouveau', true);
+end $$;
 
 create or replace function killer_moi(p_id int, p_code text) returns json
 language plpgsql security definer set search_path = public as $$
@@ -683,7 +711,7 @@ revoke all on function killer__verif(int, text), killer__admin_ok(text, text),
   from public, anon, authenticated;
 drop function if exists killer__mission_libre(text);
 grant execute on function killer_noms(text), killer_inscrire(text, int, text), killer_moi(int, text), killer_eliminer(int, text),
-  killer_vu_refus(int, text), killer_repondre(int, text, int, boolean), killer_accuser(int, text, int), killer_abandonner(int, text), killer_proposer(int, text, int, text), killer_echanger(int, text), killer_tele(text),
+  killer_vu_refus(int, text), killer_repondre(int, text, int, boolean), killer_accuser(int, text, int), killer_abandonner(int, text), killer_proposer(int, text, int, text), killer_echanger(int, text), killer_entrer(text, text, text, boolean), killer_tele(text),
   killer_admin(text, text), killer_admin_action(text, text, text, int, text) to anon, authenticated;
 
 -- ---------- Données de départ (une seule fois) ----------
