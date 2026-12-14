@@ -198,7 +198,7 @@ function dessiner() {
       '<button class="btn petit" data-a="ouverture">Enregistrer</button><button class="btn petit discret" data-a="au_signal">Revenir à « à mon signal »</button></details></div>' : '') +
     (TEST ? '<button class="btn petit" data-a="faux_joueurs">+ 12 faux joueurs</button><button class="btn petit discret" data-a="vider_test">Vider la partie test</button>' : '') +
     (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Rejouer avec les mêmes joueurs</button>' : '') +
-    (e === 'finie' ? '<button class="btn rouge" data-a="creer">Archiver et créer une nouvelle partie</button><button class="btn petit discret" data-a="archiver">Archiver sans en créer</button>' : '') + '</div>');
+    (e === 'finie' ? '<button class="btn rouge" data-a="archiver">Archiver la partie</button><button class="btn petit discret" data-a="creer">Archiver et créer une nouvelle partie</button>' : '') + '</div>');
 
   zone('z-dem', A.demandes.length ? '<div class="carte"><h3>À arbitrer</h3>' + A.demandes.map(d =>
     '<div class="demande"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
@@ -207,7 +207,7 @@ function dessiner() {
 
   zone('z-j', js.map(j => {
     const b = j.renonce ? '<span class="badge">ne joue pas</span>' : j.statut === 'parti' ? '<span class="badge">parti</span>' : j.statut === 'elimine' ? '<span class="badge mort">éliminé·e</span>'
-      : j.inscrit ? '<span class="badge ok">inscrit·e</span>' : '<span class="badge">pas inscrit·e</span>';
+      : e === 'finie' && j.statut === 'vivant' ? '<span class="badge ok">en vie</span>' : j.inscrit ? '<span class="badge ok">inscrit·e</span>' : '<span class="badge">pas inscrit·e</span>';
     return '<div class="ligne"><span class="n">' + esc(j.nom) + (j.kills != null && e === 'finie' ? ' <span class="muted">(' + j.kills + ')</span>' : '') + '</span>' +
       (j.inscrit && (!A.orga || A.orga.id !== j.id) ? '<span class="badge">' + j.nb_missions + '/3 missions</span>' : '') + b +
       '<button class="btn petit discret" data-a="menu" data-id="' + j.id + '">…</button></div>';
