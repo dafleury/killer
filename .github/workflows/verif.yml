@@ -24,3 +24,6 @@ jobs:
           echo "== aperçu de partage (balises og et image)"
           curl -s "https://dafleury.github.io/killer/?x=$RANDOM" | grep -E "og:|<title>" ; echo
           curl -sI "https://dafleury.github.io/killer/partage.jpg" | grep -iE "^HTTP|content-type|content-length"
+          echo "== écran télé v4"
+          curl -s "https://dafleury.github.io/killer/tele.js?x=$RANDOM" | grep -c ordreChutes
+          for f in decor/cimetiere_fond.svg decor/arbre_gauche.svg; do curl -sI "https://dafleury.github.io/killer/$f" | grep -iE "^HTTP|content-length"; done
