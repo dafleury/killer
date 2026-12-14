@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Killer · écran</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌕</text></svg>">
-<link rel="stylesheet" href="style.css?v=1797264448">
+<link rel="stylesheet" href="style.css?v=1797264534">
 <style>
 html,body{height:100%;overflow:hidden}
 body{background:linear-gradient(#1a2231,#121825 50%,#0c1018)}
@@ -39,7 +39,8 @@ body::before{display:none}
 .noms{display:block;font-family:Elite,monospace;font-size:2.6vh;line-height:1.7;columns:3;column-gap:3vw;margin:3vh auto 0;width:max-content;max-width:60vw;text-align:left}
 .noms div{break-inside:avoid;white-space:nowrap}
 /* fin */
-.fin-cols{position:absolute;top:24vh;left:18vw;right:4vw;display:grid;grid-template-columns:20vw 1fr;gap:5vw;text-shadow:0 0 1.5vh #0c1018,0 0 .6vh #0c1018}
+.fin{position:absolute;top:3.5vh;left:4vw;right:4vw;bottom:3vh;display:flex;flex-direction:column}
+.fin-cols{margin:3vh 0 0 14vw;padding-top:1vh;flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:20vw 1fr;gap:5vw;text-shadow:0 0 1.5vh #0c1018,0 0 .6vh #0c1018}
 .classement{list-style:none;margin:1.5vh 0 0;padding:0;font-family:Elite,monospace}
 .classement li{display:flex;justify-content:space-between;padding:.25em 0;border-bottom:1px solid rgba(184,169,138,.18)}
 .ordre{list-style:none;margin:1.5vh 0 0;padding:0;font-family:Elite,monospace}
@@ -72,6 +73,6 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=1797264448"></script>
-<script src="tele.js?v=1797264448"></script>
+<script src="commun.js?v=1797264534"></script>
+<script src="tele.js?v=1797264534"></script>
 </body></html>
