@@ -51,7 +51,10 @@ function ecranNoms(msg, nom, erreur, confirmer) {
     try {
       const r = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: n, p_code: c, p_creer: false });
       if (r.ok) return connecter(r.profil, r.nom, c);
-      if (r.err === 'nouveau') return ecranNoms(msg, r.nom, null, c);
+      if (r.err === 'nouveau') {
+        const x = await rpc('killer_entrer', { p_partie: PARTIE, p_nom: r.nom, p_code: c, p_creer: true });
+        return x.ok ? connecter(x.profil, x.nom, c) : ecranNoms(msg, n, x.err);
+      }
       if (r.err === 'pris') return ecranNoms(msg, n, 'Code incorrect pour « ' + r.nom + ' ». Si ce n\'est pas toi, ajoute l\'initiale de ton nom (ex. : ' + r.nom + ' M.).');
       return ecranNoms(msg, n, r.err);
     } catch (e) { return ecranNoms(msg, n, 'Problème de connexion, réessaie'); }
@@ -100,12 +103,11 @@ let cleHors = '';
 function ecranHorsPartie(a) {
   const k = JSON.stringify(a); if (k === cleHors && app.querySelector('#sortir')) return; cleHors = k; cleRendu = '';
   const p = a.partie;
-  let h = '<div class="qui">' + esc(a.nom) + '</div>';
+  let h = '<div class="qui">' + esc(a.nom) + '</div><div class="centre"><button class="mini" id="sortir" style="display:inline-block;margin:0 0 8px;font-size:12px">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
   if (!p) h += '<div class="carte centre"><p class="machine">Pas de partie en ce moment.<br>Tu seras prévenu de la prochaine.</p></div>';
   else if (p.etat === 'finie') h += '<div class="carte centre"><p class="machine">La partie « ' + esc(p.nom) + ' » est terminée.</p></div>';
   else h += '<div class="carte centre"><div class="lbl">' + (p.etat === 'en_cours' ? 'Partie en cours' : 'Nouvelle partie') + '</div><div class="grand">' + esc(p.nom) + '</div>' +
     '<button class="btn rouge" id="participer">' + (p.etat === 'en_cours' ? 'Rejoindre la partie en cours' : 'Je participe') + '</button></div>';
-  h += '<div class="centre"><button class="mini" id="sortir" style="display:inline-block">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
   app.innerHTML = h;
   if ($('#participer')) $('#participer').onclick = async () => {
     try { const r = await rpc('killer_participer', { p_partie: PARTIE, p_profil: moi.profil, p_code: moi.code }); if (!r.ok) toast(r.err); } catch (e) { toast('Problème de connexion'); }
@@ -137,8 +139,10 @@ function dessiner() {
   const cle = JSON.stringify(r) + montre + editionMissions;
   if (cle === cleRendu && app.querySelector('#sortir')) return;   // rien n'a changé : on ne redessine pas
   cleRendu = cle;
-  const tete = '<div class="qui">' + esc(r.nom) + '</div>';
-  const victimes = r.victimes && r.victimes.length ? '<div class="lbl" style="margin-top:18px">Tes victimes · ' + r.victimes.length + '</div><div class="victimes">' + r.victimes.map(v => '<s>' + esc(v) + '</s>').join('') + '</div>' : '';
+  const tete = '<div class="qui">' + esc(r.nom) + '</div><div class="centre"><button class="mini" id="sortir" style="display:inline-block;margin:0 0 8px;font-size:12px">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
+  const vd = r.victimes_det || (r.victimes || []).map(nom => ({ nom }));
+  const victimes = vd.length ? '<div class="lbl" style="margin-top:18px">Tes victimes · ' + vd.length + '</div><div class="victimes">' + vd.map(v => '<div><s>' + esc(v.nom) + '</s>' +
+    (v.mission ? ' <span>' + esc(v.mission) + '</span>' : v.type === 'accusation_juste' ? ' <span>démasqué·e</span>' : v.type === 'accusation_fausse' ? ' <span>fausse accusation</span>' : '') + '</div>').join('') + '</div>' : '';
   let h = '';
   if (r.etat === 'inscription' && r.statut === 'parti') {
     h = tete + '<div class="carte centre"><p class="machine">Tu as indiqué que tu ne jouerais pas. Changé d\'avis ? Préviens David.</p></div>';
@@ -146,9 +150,9 @@ function dessiner() {
     const mm = r.mes_missions || [];
     if (mm.length >= 3 && !editionMissions) {
       h = tete + '<div class="carte centre"><div class="grand">Inscription validée</div>' +
-        '<p class="machine" style="line-height:1.5">Quand la soirée commencera, tu trouveras ici le nom de ta victime et la façon de la tuer.</p>' +
-        '<div class="lbl" style="margin-top:12px">Tes façons de tuer</div>' + mm.map(m => '<p class="machine" style="margin:6px 0">' + esc(m.texte) + '</p>').join('') +
-        '<button class="btn" id="modifier">Modifier mes façons de tuer</button></div>' +
+        '<p style="font-family:Fell,serif;font-size:24px;line-height:1.25;margin:14px 0 18px">On attend le lancement de la soirée…</p>' +
+        '<div class="lbl">Tes façons de tuer</div>' + mm.map(m => '<p class="machine" style="margin:4px 0;font-size:13px">' + esc(m.texte) + '</p>').join('') +
+        '<button class="btn petit" id="modifier" style="margin-top:10px">Modifier mes façons de tuer</button></div>' +
         '<p class="machine muted centre" style="font-size:13px">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' pour l\'instant.</p>' +
         '<button class="mini" id="abandon">Finalement, je ne joue pas</button>';
     } else {
@@ -165,7 +169,7 @@ function dessiner() {
   } else if (r.statut !== 'vivant') {
     h = tete + '<div class="carte centre"><div class="grand">' + (r.statut === 'parti' ? 'Tu as quitté la partie' : 'Tu as été éliminé' + (r.elimine_par ? '' : '')) + '</div>' +
       (r.elimine_par ? '<p class="machine">par ' + esc(r.elimine_par) + '</p>' : '') +
-      '<p class="machine muted">Ils sont encore ' + r.en_jeu + ' sur ' + r.total + '. La suite se joue sur l\'écran télé.</p></div>' + victimes;
+      '<p class="machine muted">Ils sont encore ' + r.en_jeu + ' sur ' + r.total + '.</p></div>' + victimes;
   } else if (!r.cible) {
     h = tete + '<div class="carte centre"><p class="machine">Tu es inscrit, mais pas encore dans la partie. Ta cible arrive dans quelques secondes…</p></div>';
   } else {
@@ -173,11 +177,11 @@ function dessiner() {
     h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
       (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Quelqu\'un prétend t\'avoir eu.<span>Appuie pour voir qui</span></button>' : '') +
       (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
-      (r.nouvelle ? '<div class="nouvelle">— ' + (r.nouvelle === 'mission' ? 'nouvelle façon de tuer' : 'nouvelle victime') + ' —</div>' : '') +
+      (r.nouvelle ? '<div class="nouvelle">Découvre ta nouvelle mission ici ↓</div>' : '') +
       '<div class="carte mission-carte">' + (montre
         ? '<div class="lbl">Ta victime</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">La façon de la tuer</div><div class="mission">' + esc(r.mission) + '</div>' +
           '<div class="lbl" style="margin-top:12px;opacity:.6">relâche pour cacher</div>'
-        : '<div class="lbl">Ta victime</div><button class="tenir" id="tenir">Garde le doigt appuyé pour voir</button>') + '</div>' +
+        : '<div class="lbl">Ta victime</div><button class="tenir" id="tenir">Appuie pour découvrir ta mission</button>') + '</div>' +
       (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="mini" id="echange" style="margin-top:-4px">Changer de façon de tuer (' + r.echanges_restants + ' restant' + (r.echanges_restants > 1 ? 's' : '') + ')</button>' : '') +
       (md && md.etat === 'attente' ? '<p class="etat">En attente : ' + esc(md.victime) + ' doit confirmer sur son téléphone.</p>' : '') +
       (md && md.etat === 'contestee' ? '<p class="etat">' + esc(md.victime) + ' conteste. L\'organisateur va trancher.</p>' : '') +
@@ -187,7 +191,6 @@ function dessiner() {
       (!r.ouvert && r.ouverture ? '<div class="verrou">' + (auSignal(r.ouverture) ? 'La chasse ouvrira pendant la soirée, au signal de l\'organisateur.' : 'La chasse ouvre ' + esc(FMT(r.ouverture)) + '.') + '<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
       victimes + '<button class="mini" id="abandon">Abandonner la partie</button>';
   }
-  h += '<div class="centre"><button class="mini" id="sortir" style="display:inline-block">' + (BORNE ? 'Me déconnecter' : 'Ce n\'est pas moi') + '</button></div>';
   app.innerHTML = h;
 
   const b = id => document.getElementById(id);

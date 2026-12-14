@@ -57,17 +57,17 @@ function dessiner() {
     const b = t.bilan || { survivants: [], classement: [] }, v = b.vainqueurs || [];
     const autres = b.survivants.filter(x => !v.includes(x));
     const chutes = ordreChutes(t.fil);
-    app.innerHTML = titre + '<div class="carton" style="position:absolute;left:50%;transform:translateX(-50%);top:5vh;width:46vw;padding:2.4vh 3vh;box-sizing:border-box">' +
+    app.innerHTML = titre + '<div class="carton" style="position:absolute;left:50%;transform:translateX(-50%);top:3.5vh;width:40vw;padding:1.6vh 2.4vh;box-sizing:border-box">' +
       '<div class="h">— ' + (v.length > 1 ? 'VAINQUEURS' : 'VAINQUEUR') + ' —</div>' +
-      '<div class="t" style="font-size:' + (v.length > 2 ? '5vh' : '8vh') + ';color:var(--sang)">' + (v.map(esc).join(', ') || '—') + '</div>' +
+      '<div class="t" style="font-size:' + (v.length > 2 ? '4.4vh' : '6.4vh') + ';color:var(--sang)">' + (v.map(esc).join(', ') || '—') + '</div>' +
       '<div class="m">' + (b.kills_vainqueur || 0) + ' élimination' + (b.kills_vainqueur > 1 ? 's' : '') + (autres.length ? ' · survivant' + (autres.length > 1 ? 's' : '') + ' : ' + autres.map(esc).join(', ') : '') + '</div></div>' +
       '<div class="fin-cols"><div><div class="etaient">Tueurs</div><ol class="classement">' + b.classement.slice(0, 8).map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
-      '<div><div class="etaient">Tombés</div><ol class="ordre">' + chutes.map((c, i) => '<li style="animation-delay:' + (1 + i * 0.7).toFixed(1) + 's"><span class="o-n">' + (i + 1) + '</span><span class="o-nom">' + esc(c.nom) + '</span>' + (c.d ? '<span class="o-d">' + esc(c.d) + '</span>' : '') + '</li>').join('') + '</ol></div></div>';
+      '<div><div class="etaient">Tombés</div><ol class="ordre" style="font-size:' + Math.min(2.5, 56 / Math.max(chutes.length, 1) / 1.5).toFixed(2) + 'vh">' + chutes.map((c, i) => '<li style="animation-delay:' + (1 + i * 0.7).toFixed(1) + 's"><span class="o-n">' + (i + 1) + '</span><span class="o-nom">' + esc(c.nom) + '</span>' + (c.d ? '<span class="o-d">' + esc(c.d) + '</span>' : '') + '</li>').join('') + '</ol></div></div>';
     return;
   }
   const n = t.nb_survivants, e = t.fil[0];
   let carton = '';
-  if (!t.ouvert && t.ouverture) carton = '<div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse ouvrira au signal' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div>';
+  if (!t.ouvert && t.ouverture) carton = '<div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse n\'est pas encore ouverte' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div>';
   else if (e) carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + phrase(e).t + '</div>';
   app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
@@ -92,6 +92,30 @@ function corbeau(retard) {
 }
 function prochainCorbeau() { setTimeout(() => { corbeau(); if (Math.random() < 0.4) corbeau(1.2); prochainCorbeau(); }, (30 + Math.random() * 30) * 1000); }
 prochainCorbeau(); setTimeout(corbeau, 4000);
-const _flash = flash; flash = function (e, reste) { for (let i = 0; i < 7; i++) corbeau(i * 0.25); _flash(e, reste); };
+const _flash = flash; flash = function (e, reste) { tonnerre(); for (let i = 0; i < 7; i++) corbeau(i * 0.25); _flash(e, reste); };
+
+// tonnerre fabriqué dans le navigateur (bruit filtré : craquement puis grondement qui roule)
+let AC = null, sonActif = true;
+try { sonActif = localStorage.getItem('killer_son') !== 'non'; } catch (e) {}
+function audio() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (AC && AC.state === 'suspended') AC.resume(); return AC; }
+function tonnerre() {
+  const ac = sonActif && audio(); if (!ac || ac.state !== 'running') return;
+  const d = 4.5, sr = ac.sampleRate, buf = ac.createBuffer(2, sr * d, sr);
+  for (let c = 0; c < 2; c++) { const x = buf.getChannelData(c); let b = 0; for (let i = 0; i < x.length; i++) { b = 0.97 * b + 0.03 * (Math.random() * 2 - 1); x[i] = b * 6 + (Math.random() * 2 - 1) * 0.15; } }
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; const g = ac.createGain(); const n = ac.currentTime;
+  f.frequency.setValueAtTime(2200, n); f.frequency.exponentialRampToValueAtTime(260, n + 0.5); f.frequency.exponentialRampToValueAtTime(120, n + d);
+  g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.9, n + 0.04); g.gain.exponentialRampToValueAtTime(0.35, n + 0.6);
+  // roulements
+  [1.1, 1.8, 2.6].forEach((t, i) => { g.gain.linearRampToValueAtTime(0.55 - i * 0.12, n + t); g.gain.exponentialRampToValueAtTime(0.2 - i * 0.05, n + t + 0.5); });
+  g.gain.exponentialRampToValueAtTime(0.001, n + d);
+  src.connect(f); f.connect(g); g.connect(ac.destination); src.start(n); src.stop(n + d);
+}
+// les navigateurs n'autorisent le son qu'après un clic sur la page
+document.addEventListener('pointerdown', () => { if (sonActif) audio(); });
+const bSon = document.createElement('button'); bSon.className = 'plein'; bSon.style.right = '8vw';
+const majSon = () => { bSon.textContent = sonActif ? 'son' : 'son coupé'; }; majSon();
+bSon.onclick = () => { sonActif = !sonActif; try { localStorage.setItem('killer_son', sonActif ? 'oui' : 'non'); } catch (e) {} majSon(); if (sonActif) { audio(); tonnerre(); } };
+document.body.appendChild(bSon);
 
 charger(); setInterval(charger, 3000);

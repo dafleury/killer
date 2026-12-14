@@ -602,6 +602,11 @@ begin
     'en_jeu', (select count(*) from killer_joueurs where partie_id = j.partie_id and code is not null and statut = 'vivant'),
     'ouverture', (select ouverture from killer_parties where id = j.partie_id), 'ouvert', killer__ouvert(j.partie_id),
     'victimes', coalesce((select json_agg(nom order by elimine_a) from killer_joueurs where elimine_par = p_id and statut = 'elimine'), '[]'),
+    -- historique pour le joueur : qui il a tué, et comment
+    'victimes_det', coalesce((select json_agg(json_build_object('nom', v.nom, 'type', ev.type, 'mission', ev.mission) order by v.elimine_a)
+      from killer_joueurs v left join lateral (select e2.type, e2.mission from killer_evenements e2 where e2.victime_id = v.id
+        and e2.type in ('elimination', 'accusation_juste', 'accusation_fausse') order by e2.id desc limit 1) ev on true
+      where v.elimine_par = p_id and v.statut = 'elimine'), '[]'),
     'bilan', case when e = 'finie' then killer__bilan(j.partie_id) end);
   return r;
 end $$;
