@@ -74,8 +74,15 @@ function dessiner() {
   }
   const n = t.nb_survivants, e = t.fil[0];
   let carton = '';
-  if (!t.ouvert && t.ouverture) carton = '<div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse n\'est pas encore ouverte' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div>';
-  else if (e) carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + phrase(e).t + '</div>';
+  const ferme = !t.ouvert && t.ouverture;
+  if (ferme) {
+    app.innerHTML = titre + '<div class="centre-b" style="top:7vh"><div class="etaient">Ils sont ' + t.total + '</div></div>' +
+      '<div class="carton regles-t"><div class="h">— ' + (auSignal(t.ouverture) ? 'LA CHASSE N\'EST PAS ENCORE OUVERTE' : 'LA CHASSE OUVRE ' + (() => { const x = new Date(t.ouverture); return (x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : '')).toUpperCase(); })()) + ' —</div>' +
+      ['Ta victime et ta façon de la tuer sont sur ton téléphone.', 'Fais-lui faire ta mission sans éveiller ses soupçons.', 'Réussi ? Déclare-le : tu hérites de sa victime.', 'Ton tueur te traque. Démasque-le… mais si tu te trompes, c\'est toi qui meurs.', 'Reste discret : ne montre ton téléphone à personne, ne dis rien à personne.']
+        .map((l, i) => '<p' + (i === 4 ? ' class="fort"' : '') + '>— ' + l + '</p>').join('') + '</div>' + qr('15vh');
+    return;
+  }
+  if (e) carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + phrase(e).t + '</div>';
   app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
 }

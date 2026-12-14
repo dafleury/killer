@@ -76,6 +76,7 @@ details.bon{margin-top:10px}
 .tab td{border-bottom:1px dashed var(--trait);padding:8px 4px;vertical-align:top}
 .bq{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--trait);font-family:Elite,monospace;font-size:15px;cursor:pointer}
 .bq input{width:auto;margin-top:3px}
+.bq-theme{margin-top:16px;border-bottom:1px solid var(--os2);font-family:Fell,Georgia,serif;font-size:19px;color:var(--os)}
 details.carte summary{cursor:pointer;color:var(--os);font-family:Elite,monospace}
 
 .eclair{position:fixed;inset:0;z-index:70;pointer-events:none;background:radial-gradient(ellipse at center, rgba(208,38,47,.55), rgba(163,18,27,.9));animation:eclair 1.5s ease-out forwards}

@@ -105,6 +105,16 @@ alter table killer_joueurs add column if not exists profil_id int references kil
 alter table killer_missions add column if not exists auteur_profil_id int references killer_profils(id) on delete set null;
 alter table killer_missions add column if not exists connue_orga boolean not null default false;
 alter table killer_missions add column if not exists origine_id int;
+-- thème des façons de tuer (banque de départ). À la première installation de cette version, toutes les anciennes
+-- façons de tuer sont supprimées (les récits restent lisibles : chaque élimination garde le texte de sa mission).
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'killer_missions' and column_name = 'theme') then
+    alter table killer_missions add column theme text;
+    update killer_joueurs set mission_id = null;
+    update killer_demandes set mission_id = null;
+    delete from killer_missions;
+  end if;
+end $$;
 
 alter table killer_espaces enable row level security;
 alter table killer_profils enable row level security;
@@ -494,13 +504,13 @@ begin
     return killer__action(g, 'orga', killer__profil(g, p_texte), null);
   elsif p_action = 'vider_test' then
     if p_partie <> 'test' then return json_build_object('ok', false, 'err', 'Réservé à l''espace test'); end if;
-    update killer_parties set orga_profil_id = null where espace = 'test';
-    delete from killer_demandes where partie_id in (select id from killer_parties where espace = 'test');
-    delete from killer_evenements where partie_id in (select id from killer_parties where espace = 'test');
-    update killer_joueurs set cible_id = null, elimine_par = null, mission_id = null where partie_id in (select id from killer_parties where espace = 'test');
-    delete from killer_missions where partie_id in (select id from killer_parties where espace = 'test');
-    delete from killer_joueurs where partie_id in (select id from killer_parties where espace = 'test');
-    delete from killer_parties where espace = 'test';
+    update killer_parties set orga_profil_id = null where espace = 'test' and id <> 'test-idees';
+    delete from killer_demandes where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_evenements where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    update killer_joueurs set cible_id = null, elimine_par = null, mission_id = null where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_missions where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_joueurs where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_parties where espace = 'test' and id <> 'test-idees';
     delete from killer_profils where espace = 'test';
     insert into killer_parties (id, espace, nom, etat) values ('test-' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS'), 'test', 'Partie test', 'inscription');
     return json_build_object('ok', true);
@@ -519,7 +529,7 @@ begin
   return json_build_object('ok', true, 'parties', coalesce((select json_agg(json_build_object('id', pa.id, 'nom', pa.nom, 'cree_a', pa.cree_a, 'etat', pa.etat,
       'archivee', pa.archivee, 'nb', (select count(*) from killer_joueurs j where j.partie_id = pa.id and j.code is not null),
       'vainqueurs', case when pa.etat = 'finie' then killer__bilan(pa.id) -> 'vainqueurs' end) order by pa.cree_a desc)
-    from killer_parties pa where pa.espace = p_partie and pa.id <> 'vraie-idees'), '[]'));
+    from killer_parties pa where pa.espace = p_partie and pa.id not in ('vraie-idees', 'test-idees')), '[]'));
 end $$;
 
 -- Récit complet d'une partie terminée (ou de n'importe quelle partie si l'organisateur n'y joue pas)
@@ -566,8 +576,9 @@ declare g text;
 begin
   if killer__admin_ok(p_partie, p_code) <> 'ok' then return json_build_object('ok', false, 'err', 'code'); end if;
   g := killer__active(p_partie);
-  return json_build_object('ok', true, 'missions', coalesce((select json_agg(json_build_object('id', id, 'texte', texte, 'auteur', auteur, 'partie', partie) order by partie_date desc, id) from (
-    select distinct on (killer__norm(m.texte)) m.id, m.texte, pr.nom auteur, pa.nom partie, pa.cree_a partie_date
+  return json_build_object('ok', true, 'missions', coalesce((select json_agg(json_build_object('id', id, 'texte', texte, 'auteur', auteur, 'partie', partie, 'theme', theme)
+      order by (theme is null), ordre, partie_date desc, id) from (
+    select distinct on (killer__norm(m.texte)) m.id, m.texte, pr.nom auteur, pa.nom partie, pa.cree_a partie_date, m.theme, m.ordre
     from killer_missions m join killer_parties pa on pa.id = m.partie_id left join killer_profils pr on pr.id = m.auteur_profil_id
     where pa.espace = p_partie and pa.id is distinct from g
       and not exists (select 1 from killer_missions x where x.partie_id = g and killer__norm(x.texte) = killer__norm(m.texte))
@@ -959,8 +970,8 @@ begin
         (select j.id from killer_joueurs j join killer_parties pa on pa.id = j.partie_id where j.partie_id = p_partie and j.profil_id = pa.orga_profil_id), true);
   elsif p_action = 'banque' then
     -- reprend des missions d'anciennes parties (p_texte = liste d'identifiants « 12,15,40 ») ; l'organisateur les a lues
-    insert into killer_missions (texte, partie_id, auteur_profil_id, auteur_id, connue_orga, origine_id)
-      select o.texte, p_partie, o.auteur_profil_id, (select j.id from killer_joueurs j where j.partie_id = p_partie and j.profil_id = o.auteur_profil_id), true, o.id
+    insert into killer_missions (texte, partie_id, auteur_profil_id, auteur_id, connue_orga, origine_id, theme, ordre)
+      select o.texte, p_partie, o.auteur_profil_id, (select j.id from killer_joueurs j where j.partie_id = p_partie and j.profil_id = o.auteur_profil_id), true, o.id, o.theme, o.ordre
       from killer_missions o join killer_parties po on po.id = o.partie_id
       where o.id = any(string_to_array(coalesce(p_texte, ''), ',')::int[]) and po.espace = (select espace from killer_parties where id = p_partie)
         and not exists (select 1 from killer_missions x where x.partie_id = p_partie and killer__norm(x.texte) = killer__norm(o.texte));
@@ -1039,42 +1050,39 @@ insert into killer_profils (espace, nom) select 'vraie', 'David' where not exist
 update killer_parties set orga_profil_id = (select id from killer_profils where espace = 'vraie' and nom = 'David' limit 1)
   where id = 'vraie' and orga_profil_id is null and archivee = false;
 
--- banque de départ : 30 idées de façons de tuer, rangées dans une « partie » archivée, à reprendre depuis l'admin
+-- banque de départ : façons de tuer rangées par thème, dans une « partie » archivée par espace, à reprendre depuis l'admin
 insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('vraie-idees', 'vraie', 'Idées de départ', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
-insert into killer_missions (texte, partie_id)
-select t, 'vraie-idees' from (values
-  ('Lui faire dire « échec et mat »'),
-  ('Lui faire tenir un meeple dans la main'),
-  ('Lui faire lancer un dé que tu lui tends'),
-  ('Lui faire mélanger un paquet de cartes'),
-  ('Lui faire couper un paquet de cartes que tu lui présentes'),
-  ('Lui faire tirer une carte au hasard dans ton paquet'),
-  ('Lui faire retourner un sablier'),
-  ('Lui faire choisir une couleur de pion pour toi'),
-  ('Lui faire dire « à toi de jouer »'),
-  ('Lui faire citer son jeu de société préféré'),
-  ('Lui faire lire à voix haute une phrase d''une règle du jeu'),
-  ('Lui faire compter des points à voix haute'),
-  ('Lui faire ranger un élément dans une boîte de jeu'),
-  ('Lui faire dire le mot « tricheur »'),
-  ('Lui faire expliquer une règle de jeu'),
-  ('Trinquer avec lui ou elle'),
-  ('Lui faire goûter un plat que tu lui tends'),
-  ('Lui faire te servir à boire'),
-  ('Lui faire te dire l''heure'),
-  ('Lui taper dans la main'),
-  ('Lui faire te prendre en photo avec ton téléphone'),
-  ('Lui faire chanter ou fredonner au moins une phrase d''une chanson'),
-  ('Lui faire dire « Joyeux Noël »'),
-  ('Lui faire tenir ton verre ou ton assiette'),
-  ('Lui faire mettre un bonnet ou un chapeau'),
-  ('Lui faire te raconter une blague'),
-  ('Lui faire épeler un mot'),
-  ('Lui faire deviner un chiffre entre 1 et 10'),
-  ('Lui faire dire ton prénom'),
-  ('Lui faire te souhaiter « bonne chance »')
-) as i(t)
-where not exists (select 1 from killer_missions where partie_id = 'vraie-idees');
+insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('test-idees', 'test', 'Idées de départ', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
+insert into killer_missions (texte, theme, ordre, partie_id)
+select i.t, i.th, i.o, p.id from (values
+  ('Lui faire fredonner une chanson', 'Parler, chanter', 1),
+  ('Lui faire dire « Bilboquet »', 'Parler, chanter', 2),
+  ('Lui faire parler avec l''accent belge', 'Parler, chanter', 3),
+  ('Lui faire réciter un texte (poème, réplique de théâtre…)', 'Parler, chanter', 4),
+  ('Lui faire imiter un chat', 'Parler, chanter', 5),
+  ('Lui faire faire une grimace', 'Gestes et grimaces', 6),
+  ('Lui faire applaudir', 'Gestes et grimaces', 7),
+  ('Lui faire toucher son oreille avec la main opposée', 'Gestes et grimaces', 8),
+  ('Lui faire écrire quelque chose de sa mauvaise main', 'Gestes et grimaces', 9),
+  ('Lui faire faire un dessin', 'Gestes et grimaces', 10),
+  ('Faire un pierre-feuille-ciseaux ensemble', 'Gestes et grimaces', 11),
+  ('Faire un selfie ensemble', 'Gestes et grimaces', 12),
+  ('Lui faire te servir un soft', 'Service et bougeotte', 13),
+  ('Lui faire te servir un bol de soupe', 'Service et bougeotte', 14),
+  ('Lui faire refaire ton lacet', 'Service et bougeotte', 15),
+  ('Sortir prendre l''air ensemble', 'Service et bougeotte', 16),
+  ('Danser ensemble', 'Service et bougeotte', 17),
+  ('Lui faire t''expliquer la règle d''un jeu', 'Soirée jeux', 18),
+  ('Lui faire lancer tes dés', 'Soirée jeux', 19),
+  ('Lui faire mélanger tes cartes', 'Soirée jeux', 20),
+  ('Lui faire choisir votre prochain jeu', 'Soirée jeux', 21),
+  ('Enchaîner deux parties du même jeu ensemble', 'Soirée jeux', 22),
+  ('Lui faire perdre trois parties', 'Soirée jeux', 23),
+  ('Lui faire te toucher le nez en disant « Boop ! »', 'Soirée jeux', 24),
+  ('Lui faire dire « Schotten Totten » trois fois de suite sans se tromper', 'Soirée jeux', 25),
+  ('Lui faire perdre une partie de Toy Battle', 'Soirée jeux', 26)
+) as i(t, th, o) cross join (values ('vraie-idees'), ('test-idees')) as p(id)
+where not exists (select 1 from killer_missions where partie_id = p.id);
 
 -- ---------- Mot de passe organisateur : remplace CHANGE_MOI (au moins 4 caractères) — seulement à la toute première installation ----------
 update killer_espaces set mdp = extensions.crypt('CHANGE_MOI', extensions.gen_salt('bf', 6)) where mdp is null;

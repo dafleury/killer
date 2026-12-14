@@ -87,16 +87,18 @@ async function voirBanque() {
   const r = await rpc('killer_admin_banque', { p_partie: PARTIE, p_code: code }).catch(() => null);
   if (!r || !r.ok) return toast('Problème de connexion');
   if (!r.missions.length) return toast('Aucune mission dans les parties précédentes');
-  const groupes = {}; r.missions.forEach(m => { (groupes[m.partie] = groupes[m.partie] || []).push(m); });
+  const groupes = {}; r.missions.forEach(m => { const g = m.theme || ('Proposées lors de « ' + m.partie + ' »'); (groupes[g] = groupes[g] || []).push(m); });
   const f = plein('<h2 style="font-size:30px">Reprendre des façons de tuer</h2>' +
     (A.orga ? '<p class="etat">Tu joues sous le nom ' + esc(A.orga.nom) + ' : celles que tu coches ne pourront jamais servir contre toi.</p>' : '') +
     '<p><button class="btn petit" id="bq-tout">Tout cocher</button><button class="btn petit discret" id="bq-rien">Tout décocher</button></p>' +
-    Object.keys(groupes).map(g => '<div class="lbl" style="margin-top:14px">' + esc(g) + '</div>' + groupes[g].map(m =>
-      '<label class="bq"><input type="checkbox" value="' + m.id + '"> <span>' + esc(m.texte) + ' <span class="muted">(' + esc(m.auteur || '?') + ')</span></span></label>').join('')).join('') +
+    Object.keys(groupes).map((g, gi) => '<label class="bq bq-theme"><input type="checkbox" data-groupe="' + gi + '"> <span>' + esc(g) + ' · ' + groupes[g].length + '</span></label>' + groupes[g].map(m =>
+      '<label class="bq"><input type="checkbox" data-g="' + gi + '" value="' + m.id + '"> <span>' + esc(m.texte) + (m.auteur ? ' <span class="muted">(' + esc(m.auteur) + ')</span>' : '') + '</span></label>').join('')).join('') +
     '<button class="btn rouge" id="bq-ok" style="position:sticky;bottom:0">Ajouter la sélection</button>');
-  const cases = () => [...f.querySelectorAll('input[type=checkbox]')];
-  f.querySelector('#bq-tout').onclick = () => cases().forEach(c => { c.checked = true; });
-  f.querySelector('#bq-rien').onclick = () => cases().forEach(c => { c.checked = false; });
+  const cases = () => [...f.querySelectorAll('input[type=checkbox][value]')];
+  f.querySelectorAll('[data-groupe]').forEach(t => t.onchange = () => f.querySelectorAll('[data-g="' + t.dataset.groupe + '"]').forEach(c => { c.checked = t.checked; }));
+  f.querySelectorAll('[data-g]').forEach(c => c.onchange = () => { const l = [...f.querySelectorAll('[data-g="' + c.dataset.g + '"]')]; f.querySelector('[data-groupe="' + c.dataset.g + '"]').checked = l.every(x => x.checked); });
+  f.querySelector('#bq-tout').onclick = () => f.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = true; });
+  f.querySelector('#bq-rien').onclick = () => f.querySelectorAll('input[type=checkbox]').forEach(c => { c.checked = false; });
   f.querySelector('#bq-ok').onclick = async () => {
     const ids = cases().filter(c => c.checked).map(c => c.value); if (!ids.length) return toast('Rien de coché');
     await action('banque', null, ids.join(',')); f.remove(); toast(ids.length + ' façon(s) de tuer ajoutée(s)');
