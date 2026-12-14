@@ -86,8 +86,8 @@ async function voirPartie(id) {
 async function voirBanque() {
   const r = await rpc('killer_admin_banque', { p_partie: PARTIE, p_code: code }).catch(() => null);
   if (!r || !r.ok) return toast('Problème de connexion');
-  if (!r.missions.length) return toast('Aucune mission dans les parties précédentes');
-  const groupes = {}; r.missions.forEach(m => { const g = m.theme || ('Proposées lors de « ' + m.partie + ' »'); (groupes[g] = groupes[g] || []).push(m); });
+  if (!r.missions.length) return toast('La banque est vide : remplis-la depuis « Banque »');
+  const groupes = {}; r.missions.forEach(m => { const g = m.theme || (m.partie === 'Banque' ? 'Banque · sans thème' : 'Proposées lors de « ' + m.partie + ' »'); (groupes[g] = groupes[g] || []).push(m); });
   const f = plein('<h2 style="font-size:30px">Reprendre des façons de tuer</h2>' +
     (A.orga ? '<p class="etat">Tu joues sous le nom ' + esc(A.orga.nom) + ' : celles que tu coches ne pourront jamais servir contre toi.</p>' : '') +
     '<p><button class="btn petit" id="bq-tout">Tout cocher</button><button class="btn petit discret" id="bq-rien">Tout décocher</button></p>' +
@@ -103,6 +103,83 @@ async function voirBanque() {
     const ids = cases().filter(c => c.checked).map(c => c.value); if (!ids.length) return toast('Rien de coché');
     await action('banque', null, ids.join(',')); f.remove(); toast(ids.length + ' façon(s) de tuer ajoutée(s)');
   };
+}
+
+// ---------- Banque de façons de tuer (gérée ici, sans toucher à la base) ----------
+const SANS_THEME = 'Sans thème';
+const normT = x => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function lireListe(txt) {   // « Thème : » puis une façon de tuer par ligne
+  let th = null; const l = [];
+  txt.split(/\r?\n/).map(x => x.trim()).filter(Boolean).forEach(x => {
+    if (/:\s*$/.test(x)) th = x.replace(/\s*:\s*$/, '').replace(/^[-•*\s]+/, '');
+    else l.push({ texte: x.replace(/^[-•*\s]+/, ''), theme: th });
+  });
+  return l;
+}
+async function voirIdees() {
+  const f = plein('<div id="bi"></div>');
+  const zoneB = f.querySelector('#bi');
+  const act = (nom, id, obj) => rpc('killer_admin_action', { p_partie: PARTIE, p_code: code, p_action: nom, p_id: id, p_texte: obj == null ? null : JSON.stringify(obj) })
+    .then(r => { if (!r.ok) toast(r.err || 'Erreur'); return r; }).catch(() => { toast('Problème de connexion'); return { ok: false }; });
+  let idees = [];
+  const recharger = async () => {
+    const r = await rpc('killer_admin_idees', { p_partie: PARTIE, p_code: code }).catch(() => null);
+    if (!r || !r.ok) return toast('Problème de connexion');
+    idees = r.idees; dessinerB();
+  };
+  const dessinerB = () => {
+    const groupes = {}; idees.forEach(m => { const g = m.theme || SANS_THEME; (groupes[g] = groupes[g] || []).push(m); });
+    const themes = Object.keys(groupes).filter(t => t !== SANS_THEME);
+    zoneB.innerHTML = '<h2 style="font-size:30px">Banque de façons de tuer</h2><p class="machine muted">' + idees.length + ' façons de tuer · ' + themes.length + ' thèmes</p>' +
+      '<div class="carte"><textarea id="bi-t" rows="2" maxlength="200" placeholder="Nouvelle façon de tuer"></textarea>' +
+      '<input id="bi-th" list="bi-themes" maxlength="60" placeholder="Thème"><datalist id="bi-themes">' + themes.map(t => '<option value="' + esc(t) + '">').join('') + '</datalist>' +
+      '<button class="btn petit plein" id="bi-ok">Ajouter</button></div>' +
+      Object.keys(groupes).map(g => '<div class="bq bq-theme"><span>' + esc(g) + ' · ' + groupes[g].length + '</span></div>' + groupes[g].map(m =>
+        '<div class="ma-mission" data-l="' + m.id + '"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-mod="' + m.id + '">modifier</button><button class="btn petit discret" data-sup="' + m.id + '">✕</button></div>').join('')).join('') +
+      '<details class="carte" style="margin-top:18px"><summary>Importer une liste</summary>' +
+      '<p class="machine muted" style="font-size:13px">Une ligne qui finit par « : » est un thème, les suivantes sont ses façons de tuer.</p>' +
+      '<textarea id="bi-imp" rows="10" placeholder="Soirée jeux :&#10;Faire lancer tes dés par ta victime"></textarea><p class="machine" id="bi-apercu"></p>' +
+      '<button class="btn petit plein" id="bi-aj">Ajouter à la banque</button><button class="btn petit discret" id="bi-rem">Remplacer toute la banque</button></details>' +
+      '<button class="btn petit" id="bi-exp">Copier toute la banque</button>';
+    const q = x => zoneB.querySelector(x);
+    q('#bi-ok').onclick = async () => {
+      const t = q('#bi-t').value.trim(); if (!t) return;
+      const r = await act('idee_ajouter', null, { texte: t, theme: q('#bi-th').value.trim() });
+      if (r.ok) { toast(r.doublons ? 'Déjà dans la banque' : 'Ajoutée'); recharger(); }
+    };
+    zoneB.querySelectorAll('[data-sup]').forEach(b => b.onclick = async () => {
+      const m = idees.find(x => x.id === +b.dataset.sup);
+      if (await fenetre('<h3>Supprimer ?</h3><p>' + esc(m.texte) + '</p>', [{ t: 'Supprimer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) { await act('idee_supprimer', m.id); recharger(); }
+    });
+    zoneB.querySelectorAll('[data-mod]').forEach(b => b.onclick = () => {
+      const m = idees.find(x => x.id === +b.dataset.mod), l = zoneB.querySelector('[data-l="' + m.id + '"]');
+      l.outerHTML = '<div class="carte" data-l="' + m.id + '"><textarea id="bm-t" rows="2" maxlength="200">' + esc(m.texte) + '</textarea>' +
+        '<input id="bm-th" list="bi-themes" maxlength="60" value="' + esc(m.theme || '') + '" placeholder="Thème">' +
+        '<button class="btn petit plein" id="bm-ok">Enregistrer</button><button class="btn petit discret" id="bm-non">Annuler</button></div>';
+      q('#bm-non').onclick = dessinerB;
+      q('#bm-ok').onclick = async () => { const r = await act('idee_modifier', m.id, { texte: q('#bm-t').value, theme: q('#bm-th').value }); if (r.ok) recharger(); };
+    });
+    const deja = new Set(idees.map(m => normT(m.texte)));
+    q('#bi-imp').oninput = () => {
+      const l = lireListe(q('#bi-imp').value), th = new Set(l.map(x => x.theme || SANS_THEME)), d = l.filter(x => deja.has(normT(x.texte))).length;
+      q('#bi-apercu').textContent = l.length ? l.length + ' façon' + (l.length > 1 ? 's' : '') + ' de tuer · ' + th.size + ' thème' + (th.size > 1 ? 's' : '') + (d ? ' · ' + d + ' déjà présente' + (d > 1 ? 's' : '') : '') : '';
+    };
+    const importer = async remplacer => {
+      const l = lireListe(q('#bi-imp').value); if (!l.length) return toast('Rien à importer');
+      if (remplacer && !await fenetre('<h3>Remplacer toute la banque ?</h3><p>Les ' + idees.length + ' façons de tuer actuelles seront supprimées de la banque. Les parties ne sont pas touchées.</p>',
+        [{ t: 'Remplacer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) return;
+      const r = await act('idees_importer', null, { remplacer, lignes: l });
+      if (r.ok) { toast(r.ajoutees + ' ajoutée' + (r.ajoutees > 1 ? 's' : '') + (r.doublons ? ', ' + r.doublons + ' déjà présente' + (r.doublons > 1 ? 's' : '') : '')); recharger(); }
+    };
+    q('#bi-aj').onclick = () => importer(false);
+    q('#bi-rem').onclick = () => importer(true);
+    q('#bi-exp').onclick = async () => {
+      const txt = Object.keys(groupes).map(g => g + ' :\n' + groupes[g].map(m => m.texte).join('\n')).join('\n\n');
+      try { await navigator.clipboard.writeText(txt); toast('Banque copiée'); }
+      catch (e) { const d = q('details'); d.open = true; q('#bi-imp').value = txt; q('#bi-imp').select(); toast('Sélectionne le texte et copie-le'); }
+    };
+  };
+  recharger();
 }
 
 // ---------- Créer une partie ----------
@@ -130,8 +207,8 @@ async function creerPartie() {
 function dessinerSansPartie() {
   cles = {};
   app.innerHTML = '<div class="carte centre"><h2 style="font-size:26px">Pas de partie en cours</h2><button class="btn rouge" id="sp-creer">Créer une partie</button>' +
-    '<button class="btn" id="sp-arch">Parties et joueurs</button></div>' + reglagesHtml();
-  $('#sp-creer').onclick = creerPartie; $('#sp-arch').onclick = voirArchives; brancherReglages();
+    '<button class="btn" id="sp-arch">Parties et joueurs</button><button class="btn" id="sp-idees">Banque de façons de tuer</button></div>' + reglagesHtml();
+  $('#sp-creer').onclick = creerPartie; $('#sp-arch').onclick = voirArchives; $('#sp-idees').onclick = voirIdees; brancherReglages();
 }
 function reglagesHtml() {
   return '<details class="carte"><summary>Réglages</summary><div class="lbl" style="margin-top:10px">Nouveau mot de passe organisateur</div><input id="mdp1" type="password" autocomplete="new-password">' +
@@ -187,7 +264,7 @@ function dessiner() {
   const nbViv = A.nb_survivants != null ? A.nb_survivants : viv.length;
   const e = A.etat;
   zone('z-tete', '<div class="carte centre"><div class="lbl">' + (TEST ? 'Espace de test' : 'Partie') + '</div><div class="grand" style="margin:4px 0">' + esc(A.partie.nom) + '</div>' +
-    '<button class="btn petit plein" data-a="tele">Écran télé</button><button class="btn petit" data-a="archives">Parties et joueurs</button></div>');
+    '<button class="btn petit plein" data-a="tele">Écran télé</button><button class="btn petit" data-a="archives">Parties et joueurs</button><button class="btn petit" data-a="idees">Banque</button></div>');
   zone('z-etat', '<div class="carte"><h2 style="font-size:26px">' + ETATS[e] + '</h2>' +
     (e === 'inscription' ? '<p>' + ins.length + ' inscrit' + (ins.length > 1 ? 's' : '') + ' sur ' + js.length + ' noms.</p><button class="btn rouge" data-a="lancer">Lancer la partie</button>' : '') +
     (e === 'en_cours' ? '<p>' + nbViv + ' survivant' + (nbViv > 1 ? 's' : '') + '.</p><button class="btn" data-a="terminer">Terminer la partie</button>' : '') +
@@ -252,6 +329,7 @@ async function clic(ev) {
   else if (a === 'faux_joueurs') action('faux_joueurs', 12);
   else if (a === 'tele') window.open(lien('tele.html'), '_blank');
   else if (a === 'archives') voirArchives();
+  else if (a === 'idees') voirIdees();
   else if (a === 'banque') voirBanque();
   else if (a === 'creer') creerPartie();
   else if (a === 'archiver') { if (await oui('Archiver la partie ?', 'Elle reste consultable dans « Parties et joueurs ».', 'Archiver')) action('archiver'); }

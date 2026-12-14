@@ -252,13 +252,34 @@ $$;
 -- Pioche une mission pour p_tueur contre p_cible : jamais écrite par la cible, ni déjà refusée,
 -- de préférence une que personne d'autre n'a en main et que le tueur n'a pas écrite lui-même
 create or replace function killer__piocher(p_partie text, p_tueur int, p_cible int, p_exclure int[]) returns int
-language sql security definer set search_path = public as $$
-  select m.id from killer_missions m
+language plpgsql security definer set search_path = public as $$
+declare r int; esp text;
+begin
+  -- 1. une mission neuve de la partie (de préférence que personne n'a en main)
+  select m.id into r from killer_missions m
   where m.partie_id = p_partie and m.active and not killer__interdite(m.id, p_cible) and not (m.id = any(coalesce(p_exclure, '{}')))
   order by (exists (select 1 from killer_joueurs j where j.partie_id = p_partie and j.statut = 'vivant' and j.mission_id = m.id and j.id <> p_tueur)),
     (m.auteur_id is not distinct from p_tueur), random()
-  limit 1
-$$;
+  limit 1;
+  if r is not null then return r; end if;
+  -- 2. filet de sécurité : une mission déjà utilisée dans la partie
+  select m.id into r from killer_missions m
+  where m.partie_id = p_partie and not m.active and not killer__interdite(m.id, p_cible) and not (m.id = any(coalesce(p_exclure, '{}')))
+  order by random() limit 1;
+  if r is not null then return r; end if;
+  -- 3. dernier recours : une mission de la banque, copiée dans la partie (l'organisateur la connaît)
+  select espace into esp from killer_parties where id = p_partie;
+  insert into killer_missions (texte, partie_id, connue_orga, theme, ordre, origine_id)
+    select b.texte, p_partie, true, b.theme, b.ordre, b.id from killer_missions b
+    where b.partie_id = esp || '-idees'
+      and not exists (select 1 from killer_missions x where x.partie_id = p_partie and killer__norm(x.texte) = killer__norm(b.texte))
+      and not exists (select 1 from killer_missions x join killer_joueurs c on c.id = p_cible
+        where x.partie_id = p_partie and killer__norm(x.texte) = killer__norm(b.texte) and x.auteur_id = p_cible)
+      and not exists (select 1 from killer_joueurs c join killer_parties pa on pa.id = c.partie_id where c.id = p_cible and pa.orga_profil_id = c.profil_id)
+    order by random() limit 1
+    returning id into r;
+  return r;
+end $$;
 
 -- Vérifie qu'un joueur n'a pas en main une mission écrite par sa cible ; sinon, échange gratuit
 create or replace function killer__controler(p_joueur int) returns void
@@ -502,6 +523,32 @@ begin
     if g is null then return json_build_object('ok', false, 'err', 'Aucune partie'); end if;
     perform killer__verrou(g);
     return killer__action(g, 'orga', killer__profil(g, p_texte), null);
+  elsif p_action in ('idee_ajouter', 'idee_modifier', 'idee_supprimer', 'idees_importer') then
+    declare bq text := p_partie || '-idees'; x json; n int := 0; d int := 0; o int; t text; th text;
+    begin
+      if p_action = 'idee_supprimer' then
+        delete from killer_missions where id = p_id and partie_id = bq;
+        return json_build_object('ok', true);
+      end if;
+      x := p_texte::json;
+      if p_action = 'idee_modifier' then
+        t := left(trim(x->>'texte'), 200); th := nullif(left(trim(coalesce(x->>'theme', '')), 60), '');
+        if coalesce(t, '') = '' then return json_build_object('ok', false, 'err', 'Texte vide'); end if;
+        update killer_missions set texte = t, theme = th where id = p_id and partie_id = bq;
+        return json_build_object('ok', true);
+      end if;
+      if p_action = 'idee_ajouter' then x := json_build_object('lignes', json_build_array(x)); end if;
+      if (x->>'remplacer')::boolean then delete from killer_missions where partie_id = bq; end if;
+      select coalesce(max(ordre), 0) into o from killer_missions where partie_id = bq;
+      for x in select * from json_array_elements(x->'lignes') loop
+        t := left(trim(x->>'texte'), 200); th := nullif(left(trim(coalesce(x->>'theme', '')), 60), '');
+        if coalesce(t, '') = '' then continue; end if;
+        if exists (select 1 from killer_missions where partie_id = bq and killer__norm(texte) = killer__norm(t)) then d := d + 1; continue; end if;
+        o := o + 1; n := n + 1;
+        insert into killer_missions (texte, theme, ordre, partie_id) values (t, th, o, bq);
+      end loop;
+      return json_build_object('ok', true, 'ajoutees', n, 'doublons', d);
+    end;
   elsif p_action = 'vider_test' then
     if p_partie <> 'test' then return json_build_object('ok', false, 'err', 'Réservé à l''espace test'); end if;
     update killer_parties set orga_profil_id = null where espace = 'test' and id <> 'test-idees';
@@ -570,6 +617,15 @@ begin
 end $$;
 
 -- Banque : toutes les missions des parties passées de l'espace (sans doublons de texte), pour en reprendre
+create or replace function killer_admin_idees(p_partie text, p_code text) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if killer__admin_ok(p_partie, p_code) <> 'ok' then return json_build_object('ok', false, 'err', 'code'); end if;
+  return json_build_object('ok', true, 'idees', coalesce((select json_agg(json_build_object('id', m.id, 'texte', m.texte, 'theme', m.theme)
+      order by (select min(x.ordre) from killer_missions x where x.partie_id = m.partie_id and x.theme is not distinct from m.theme), m.ordre, m.id)
+    from killer_missions m where m.partie_id = p_partie || '-idees'), '[]'));
+end $$;
+
 create or replace function killer_admin_banque(p_partie text, p_code text) returns json
 language plpgsql security definer set search_path = public as $$
 declare g text;
@@ -1004,7 +1060,7 @@ grant execute on function killer_noms(text), killer_entrer(text, text, text, boo
   killer_moi(int, text), killer_eliminer(int, text), killer_vu_refus(int, text), killer_repondre(int, text, int, boolean), killer_accuser(int, text, int),
   killer_abandonner(int, text), killer_proposer(int, text, int, text), killer_echanger(int, text), killer_tele(text),
   killer_admin(text, text), killer_admin_action(text, text, text, int, text), killer_admin_archives(text, text), killer_admin_partie(text, text, text),
-  killer_admin_profils(text, text), killer_admin_banque(text, text)
+  killer_admin_profils(text, text), killer_admin_banque(text, text), killer_admin_idees(text, text)
   to anon, authenticated;
 
 -- ---------- Données de départ et reprise de la version précédente (sans rien perdre) ----------
@@ -1050,39 +1106,10 @@ insert into killer_profils (espace, nom) select 'vraie', 'David' where not exist
 update killer_parties set orga_profil_id = (select id from killer_profils where espace = 'vraie' and nom = 'David' limit 1)
   where id = 'vraie' and orga_profil_id is null and archivee = false;
 
--- banque de départ : façons de tuer rangées par thème, dans une « partie » archivée par espace, à reprendre depuis l'admin
-insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('vraie-idees', 'vraie', 'Idées de départ', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
-insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('test-idees', 'test', 'Idées de départ', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
-insert into killer_missions (texte, theme, ordre, partie_id)
-select i.t, i.th, i.o, p.id from (values
-  ('Lui faire fredonner une chanson', 'Parler, chanter', 1),
-  ('Lui faire dire « Bilboquet »', 'Parler, chanter', 2),
-  ('Lui faire parler avec l''accent belge', 'Parler, chanter', 3),
-  ('Lui faire réciter un texte (poème, réplique de théâtre…)', 'Parler, chanter', 4),
-  ('Lui faire imiter un chat', 'Parler, chanter', 5),
-  ('Lui faire faire une grimace', 'Gestes et grimaces', 6),
-  ('Lui faire applaudir', 'Gestes et grimaces', 7),
-  ('Lui faire toucher son oreille avec la main opposée', 'Gestes et grimaces', 8),
-  ('Lui faire écrire quelque chose de sa mauvaise main', 'Gestes et grimaces', 9),
-  ('Lui faire faire un dessin', 'Gestes et grimaces', 10),
-  ('Faire un pierre-feuille-ciseaux ensemble', 'Gestes et grimaces', 11),
-  ('Faire un selfie ensemble', 'Gestes et grimaces', 12),
-  ('Lui faire te servir un soft', 'Service et bougeotte', 13),
-  ('Lui faire te servir un bol de soupe', 'Service et bougeotte', 14),
-  ('Lui faire refaire ton lacet', 'Service et bougeotte', 15),
-  ('Sortir prendre l''air ensemble', 'Service et bougeotte', 16),
-  ('Danser ensemble', 'Service et bougeotte', 17),
-  ('Lui faire t''expliquer la règle d''un jeu', 'Soirée jeux', 18),
-  ('Lui faire lancer tes dés', 'Soirée jeux', 19),
-  ('Lui faire mélanger tes cartes', 'Soirée jeux', 20),
-  ('Lui faire choisir votre prochain jeu', 'Soirée jeux', 21),
-  ('Enchaîner deux parties du même jeu ensemble', 'Soirée jeux', 22),
-  ('Lui faire perdre trois parties', 'Soirée jeux', 23),
-  ('Lui faire te toucher le nez en disant « Boop ! »', 'Soirée jeux', 24),
-  ('Lui faire dire « Schotten Totten » trois fois de suite sans se tromper', 'Soirée jeux', 25),
-  ('Lui faire perdre une partie de Toy Battle', 'Soirée jeux', 26)
-) as i(t, th, o) cross join (values ('vraie-idees'), ('test-idees')) as p(id)
-where not exists (select 1 from killer_missions where partie_id = p.id);
+-- banque des façons de tuer : une « partie » archivée par espace, gérée depuis l'admin (écran « Banque de façons de tuer »)
+insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('vraie-idees', 'vraie', 'Banque', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
+insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('test-idees', 'test', 'Banque', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
+update killer_parties set nom = 'Banque' where id in ('vraie-idees', 'test-idees');
 
 -- ---------- Mot de passe organisateur : remplace CHANGE_MOI (au moins 4 caractères) — seulement à la toute première installation ----------
 update killer_espaces set mdp = extensions.crypt('CHANGE_MOI', extensions.gen_salt('bf', 6)) where mdp is null;
