@@ -23,42 +23,54 @@ function flash(e, reste) {
   document.body.appendChild(f); setTimeout(() => f.remove(), 8200);
 }
 
+// à la fin : qui est tombé, dans l'ordre (un retour en jeu efface la chute précédente)
+function ordreChutes(fil) {
+  const l = [];
+  fil.slice().reverse().forEach(e => {
+    if (!e.victime) return;
+    const k = l.findIndex(x => x.nom === e.victime); if (k >= 0) l.splice(k, 1);
+    if (e.type === 'retour') return;
+    const d = e.type === 'elimination' ? (e.tueur ? 'par ' + e.tueur : '') + (e.mission ? ' · ' + e.mission : '')
+      : e.type === 'accusation_juste' ? 'démasqué·e par ' + e.accusateur
+      : e.type === 'accusation_fausse' ? 'fausse accusation' : e.type === 'depart' ? 'a quitté la partie' : '';
+    l.push({ nom: e.victime, d });
+  });
+  return l;
+}
+
 function dessiner() {
   const t = T, k = JSON.stringify(t); if (k === cle) return; cle = k;
+  const titre = '<div class="titre">KILLER</div>';
   const qr = taille => '<div class="qr">' + qrSvg(URLJ, taille) + '</div>';
-  const cartons = n => t.fil.slice(0, n).map((e, i) => { const p = phrase(e);
-    return '<div class="carton' + (i ? ' petit' : '') + '">' + (i ? '' : '<div class="h">— ' + heure(e.a) + ' —</div>') + '<div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '') + '</div>'; }).join('');
+  const qrDroite = '<div class="qr" style="bottom:auto;top:34vh;right:4vw">' + qrSvg(URLJ, '36vh') + '</div>';
   if (t.etat === 'aucune') {
-    app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col" style="justify-content:center"><div class="logo-t" style="text-align:left;margin-top:0;font-size:12vh">KILLER</div>' +
-      '<div class="etaient" style="margin-top:3vh">La prochaine partie se prépare…</div></div>' +
-      '<div class="col" style="align-items:center;justify-content:center">' + qr('28vh') + '<div class="lien">' + esc(URLJ) + '</div></div></div>';
+    app.innerHTML = titre + '<div class="centre-b" style="top:30vh;right:40vw"><div class="surv" style="font-size:6vh">La prochaine partie</div><div class="etaient" style="margin-top:2vh">se prépare…</div></div>' + qrDroite;
     return;
   }
   if (t.etat === 'inscription') {
-    app.innerHTML = '<div class="ecran" style="grid-template-columns:1fr 1fr"><div class="col"><div class="logo-t" style="text-align:left;margin-top:0;font-size:10vh">KILLER</div>' +
-      '<div class="etaient" style="margin:2vh 0 5vh">' + esc(t.nom || '') + '</div>' +
-      '<div class="carton" style="text-align:left"><div class="t" style="font-size:4.4vh">Scanne le code, tape ton prénom, choisis un code secret… et propose 3 façons de tuer.</div></div>' +
-      '<div class="etaient">Inscrits · ' + t.inscrits.length + ' &nbsp;·&nbsp; ' + t.nb_missions + ' façons de tuer proposées</div><div class="noms">' + t.inscrits.map(n => '<div>' + esc(n) + '</div>').join('') + '</div></div>' +
-      '<div class="col" style="align-items:center;justify-content:center"><div class="qr" style="margin:0">' + qrSvg(URLJ, '36vh') + '</div><div class="lien" style="text-align:center">' + esc(URLJ) + '</div></div></div>';
+    const n = t.inscrits.length;
+    app.innerHTML = titre + '<div class="centre-b" style="top:14vh;right:36vw"><div class="etaient">' + esc(t.nom || '') + '</div><div class="nb" style="font-size:18vh">' + n + '</div><div class="surv">inscrit' + (n > 1 ? 's' : '') + '</div>' +
+      '<div class="noms">' + t.inscrits.map(x => '<div>' + esc(x) + '</div>').join('') + '</div></div>' + qrDroite;
     return;
   }
-  const n = t.nb_survivants;
-  const gauche = '<div class="col"><div class="etaient">ILS ÉTAIENT ' + t.total + '…</div><div class="nb">' + n + '</div><div class="nb-l">survivant' + (n > 1 ? 's' : '') + '</div>' +
-    '<div class="etaient" style="margin-top:6vh;font-size:2.4vh;line-height:1.6;letter-spacing:.05em">Qui ? Personne ne le sait.<br>Méfie-toi de tout le monde.</div></div>';
   if (t.etat === 'finie') {
-    const b = t.bilan || { survivants: [], classement: [] }, top = b.classement[0];
-    const v = b.vainqueurs || [];
-    app.innerHTML = '<div class="ecran"><div class="col"><div class="carton"><div class="h">— FIN —</div><div class="t" style="font-size:4vh;color:var(--os2)">' + (v.length > 1 ? 'Vainqueurs ex æquo' : 'Vainqueur') + '</div>' +
-      '<div class="t" style="font-size:' + (v.length > 2 ? '4.4vh' : '8vh') + ';color:var(--sang2)">' + (v.map(esc).join(', ') || '—') + '</div>' +
-      '<div class="m">' + (b.kills_vainqueur || 0) + ' élimination' + (b.kills_vainqueur > 1 ? 's' : '') + ', toujours en vie</div></div>' +
-      (b.survivants.length > v.length ? '<div class="carton petit"><div class="t">Autres survivants : ' + b.survivants.filter(x => !v.includes(x)).map(esc).join(', ') + '</div></div>' : '') + '</div>' +
-      '<div class="col"><div class="etaient">Classement des tueurs</div><ol class="classement">' + b.classement.slice(0, 10).map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' <span style="color:var(--os2);font-size:2vh">· en vie</span>' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
-      '<div class="col" style="padding-top:22vh"><div class="etaient">Ce qui s\'est passé</div><div style="margin-top:2vh;overflow:hidden">' + t.fil.slice(0, 8).map(e => { const p = phrase(e); return '<div class="carton petit"><div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '') + '</div>'; }).join('') + '</div></div></div>';
+    const b = t.bilan || { survivants: [], classement: [] }, v = b.vainqueurs || [];
+    const autres = b.survivants.filter(x => !v.includes(x));
+    const chutes = ordreChutes(t.fil);
+    app.innerHTML = titre + '<div class="carton" style="position:absolute;left:50%;transform:translateX(-50%);top:5vh;width:46vw;padding:2.4vh 3vh;box-sizing:border-box">' +
+      '<div class="h">— ' + (v.length > 1 ? 'VAINQUEURS' : 'VAINQUEUR') + ' —</div>' +
+      '<div class="t" style="font-size:' + (v.length > 2 ? '5vh' : '8vh') + ';color:var(--sang)">' + (v.map(esc).join(', ') || '—') + '</div>' +
+      '<div class="m">' + (b.kills_vainqueur || 0) + ' élimination' + (b.kills_vainqueur > 1 ? 's' : '') + (autres.length ? ' · survivant' + (autres.length > 1 ? 's' : '') + ' : ' + autres.map(esc).join(', ') : '') + '</div></div>' +
+      '<div class="fin-cols"><div><div class="etaient">Tueurs</div><ol class="classement">' + b.classement.slice(0, 8).map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
+      '<div><div class="etaient">Tombés</div><ol class="ordre">' + chutes.map((c, i) => '<li style="animation-delay:' + (1 + i * 0.7).toFixed(1) + 's"><span class="o-n">' + (i + 1) + '</span><span class="o-nom">' + esc(c.nom) + '</span>' + (c.d ? '<span class="o-d">' + esc(c.d) + '</span>' : '') + '</li>').join('') + '</ol></div></div>';
     return;
   }
-  const milieu = '<div class="col">' + (!t.ouvert && t.ouverture ? '<div class="carton"><div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse ouvrira au signal de l\'organisateur' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div><div class="m">Regarde ta mission… et prépare-toi discrètement.</div></div>' : '') +
-    (t.fil.length ? cartons(5) : (t.ouvert ? '<div class="carton petit"><div class="t">Personne n\'est encore tombé…</div></div>' : '')) + '</div>';
-  app.innerHTML = '<div class="ecran">' + gauche + milieu + '<div class="col"><div class="logo-t">KILLER</div>' + qr('14vh') + '<div class="lien">Pas encore inscrit ? Scanne.</div></div></div>';
+  const n = t.nb_survivants, e = t.fil[0];
+  let carton = '';
+  if (!t.ouvert && t.ouverture) carton = '<div class="h">— BIENTÔT —</div><div class="t">' + (auSignal(t.ouverture) ? 'La chasse ouvrira au signal' : 'La chasse ouvre ' + (() => { const x = new Date(t.ouverture); return x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : ''); })()) + '</div>';
+  else if (e) carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + phrase(e).t + '</div>';
+  app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
+    (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
 }
 
 async function charger() {
@@ -68,7 +80,7 @@ async function charger() {
     if (T && premier && dernierEv !== null && premier.a !== dernierEv && t.etat === 'en_cours') flash(premier, t.nb_survivants);
     dernierEv = premier ? premier.a : '';
     T = t; dessiner();
-  } catch (e) { if (!T) app.innerHTML = '<p class="centre muted" style="margin-top:40vh;position:relative;z-index:1">Connexion…</p>'; }
+  } catch (e) { if (!T) app.innerHTML = '<div class="centre-b etaient" style="top:45vh">Connexion…</div>'; }
 }
 // corbeaux : un ou deux traversent l'écran toutes les 30 à 60 secondes, une nuée à chaque élimination
 const CORBEAU = '<svg viewBox="0 0 44 18"><path class="a1" fill="#050607" d="M0 6 Q9 -2 19 6 Q22 3 25 6 Q35 -2 44 6 Q34 5 25 11 L23 15 L21 11 Q10 5 0 6Z"/><path class="a2" fill="#050607" d="M0 14 Q9 10 19 8 Q22 5 25 8 Q35 10 44 14 Q34 11 25 12 L23 16 L21 12 Q10 11 0 14Z"/></svg>';

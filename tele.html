@@ -3,43 +3,60 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Killer · écran</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌕</text></svg>">
-<link rel="stylesheet" href="style.css?v=1797188082">
+<link rel="stylesheet" href="style.css?v=1797235591">
 <style>
 html,body{height:100%;overflow:hidden}
-body{--lx:92%;--ly:11vh;--lr:6vh}
+body{background:linear-gradient(#1a2231,#121825 50%,#0c1018)}
 body::before{display:none}
-.ecran{position:relative;z-index:2;display:grid;grid-template-columns:30% 1fr 20%;gap:4vw;height:100vh;padding:6vh 4vw 20vh;box-sizing:border-box}
-.col{display:flex;flex-direction:column;min-height:0}
-.etaient{font-family:Elite,monospace;color:var(--os2);font-size:3vh;letter-spacing:.15em}
-.nb{font-family:Elite,monospace;font-size:18vh;line-height:1.1;color:var(--sang2);text-shadow:0 0 4vh rgba(163,18,27,.35);margin-top:1vh}
-.nb-l{font-family:Fell,serif;font-size:4.6vh;letter-spacing:.08em}
-.noms{margin-top:3vh;font-family:Elite,monospace;font-size:2.7vh;line-height:1.7;columns:2;column-gap:2vw}
-.noms div{break-inside:avoid;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.noms s{color:#5d5a55;text-decoration-color:var(--sang2);text-decoration-thickness:.25vh}
-.carton{padding:3vh 3vh;margin-bottom:3.6vh;text-align:center;color:var(--encre);border-radius:.4vh;background:radial-gradient(ellipse at 30% 20%,#efe2bd,#ddc897 60%,#bb9d64);box-shadow:inset 0 0 4vh rgba(90,55,20,.55),0 1vh 3vh rgba(0,0,0,.6);animation:entre .7s}
-.carton .h{font-family:Elite,monospace;color:var(--encre2);font-size:2vh;margin-bottom:1.2vh;letter-spacing:.2em}
-.carton .t{font-family:Fell,serif;font-size:5.4vh;line-height:1.1}
-.carton .m{font-family:Elite,monospace;color:var(--encre2);font-size:2.4vh;margin-top:1.4vh}
-.carton.petit{padding:1.6vh 2.4vh;margin-bottom:2vh;opacity:.82;transform:rotate(-.4deg)} .carton.petit .t{font-size:3.2vh;color:var(--encre)} .carton.petit .m{font-size:2vh}
-@keyframes entre{from{opacity:0;transform:translateY(-1.5vh)}}
-.logo-t{font-family:Fell,serif;font-size:7.4vh;letter-spacing:.14em;color:var(--sang2);text-align:right;margin-top:20vh;text-shadow:0 .3vh 0 #3b0d0b,0 0 2vh rgba(201,48,44,.35)}
-.qr{margin-left:auto;margin-top:auto;opacity:.85} .qr svg{display:block}
-.lien{font-family:Elite,monospace;color:var(--os2);font-size:1.8vh;text-align:right;margin-top:1vh}
+/* décor : ciel, lune, nuage, cimetière, brume, arbre */
+.decor{position:fixed;inset:0;z-index:0;pointer-events:none}
+.decor object{position:absolute;inset:0;width:100%;height:100%}
+#fond{filter:blur(.12vh) brightness(.92)}
+.lune{position:absolute;right:9vw;top:7vh;width:13.3vh;height:13.3vh;border-radius:50%;background:#f2d98b;box-shadow:0 0 8vh 3.5vh rgba(242,217,139,.22),0 0 22vh 10vh rgba(242,217,139,.08)}
+.nuage{position:absolute;right:5vw;top:15vh;width:32vh;height:6.4vh;border-radius:6vh;background:rgba(40,48,64,.92);filter:blur(.6vh);box-shadow:5.5vh -2.5vh 0 -.5vh rgba(40,48,64,.92),-7vh -1.1vh 0 -1.1vh rgba(40,48,64,.9)}
+.nuage.passe{right:auto;left:100vw;top:9vh;opacity:0;animation:nuage 150s linear 20s infinite}
+@keyframes nuage{0%{transform:translateX(0);opacity:0}3%{opacity:1}40%{transform:translateX(-60vw);opacity:1}46%{transform:translateX(-68vw);opacity:0}100%{transform:translateX(-68vw);opacity:0}}
+.fog{position:absolute;left:-15%;width:130%;filter:blur(2.5vh);animation:derive 80s ease-in-out infinite alternate}
+.f1{top:46vh;height:36vh;background:radial-gradient(ellipse 45% 50% at 30% 50%,rgba(120,135,160,.38),transparent 70%),radial-gradient(ellipse 40% 45% at 75% 55%,rgba(120,135,160,.34),transparent 70%)}
+.f2{top:65vh;height:28vh;animation-duration:110s;animation-direction:alternate-reverse;background:radial-gradient(ellipse 50% 50% at 55% 50%,rgba(140,155,180,.32),transparent 70%),radial-gradient(ellipse 35% 45% at 15% 60%,rgba(140,155,180,.3),transparent 70%)}
+.f3{top:78vh;height:28vh;animation-duration:95s;background:linear-gradient(transparent,rgba(130,145,170,.28) 45%,rgba(130,145,170,.18))}
+@keyframes derive{from{transform:translateX(-6vw)}to{transform:translateX(6vw)}}
+/* textes */
+#app{position:relative;z-index:2;height:100vh}
+.abs{position:absolute}
+.titre{position:absolute;left:3vw;top:4vh;font-family:Fell,serif;font-size:6.2vh;color:var(--sang2);letter-spacing:.14em;text-shadow:0 .4vh 0 #3b0d0b,0 0 3vh rgba(201,48,44,.35)}
+.centre-b{position:absolute;left:0;right:0;text-align:center;text-shadow:0 0 2vh #0c1018,0 0 1vh #0c1018}
+.etaient{font-family:Elite,monospace;color:var(--os2);font-size:2.8vh;letter-spacing:.18em;text-transform:uppercase}
+.nb{font-family:Elite,monospace;font-size:26vh;line-height:1;color:var(--sang2);text-shadow:0 0 4vh rgba(201,48,44,.35);margin-top:.8vh}
+.surv{font-family:Fell,serif;font-size:4.2vh;letter-spacing:.14em;text-transform:uppercase}
+.carton{text-align:center;color:var(--encre);border-radius:.4vh;background:radial-gradient(ellipse at 30% 20%,#efe2bd,#ddc897 60%,#bb9d64);box-shadow:inset 0 0 4vh rgba(90,55,20,.55),0 1vh 3vh rgba(0,0,0,.6);animation:entre .7s;text-shadow:none}
+.carton .h{font-family:Elite,monospace;color:var(--encre2);font-size:2.2vh;letter-spacing:.2em}
+.carton .t{font-family:Fell,serif;font-size:4.7vh;line-height:1.15;margin-top:.8vh}
+.carton .m{font-family:Elite,monospace;color:var(--encre2);font-size:2.4vh;margin-top:1.2vh}
+.carton.milieu{position:absolute;left:50%;transform:translateX(-50%);top:63vh;width:44vw;padding:2.2vh 2.8vh;box-sizing:border-box}
+@keyframes entre{from{opacity:0}}
+.qr{position:absolute;right:2.2vw;bottom:3.3vh;opacity:.85} .qr svg{display:block}
+.noms{display:block;font-family:Elite,monospace;font-size:2.6vh;line-height:1.7;columns:3;column-gap:3vw;margin:3vh auto 0;width:max-content;max-width:60vw;text-align:left}
+.noms div{break-inside:avoid;white-space:nowrap}
+/* fin */
+.fin-cols{position:absolute;top:34vh;left:20vw;right:4vw;display:grid;grid-template-columns:22vw 1fr;gap:5vw;text-shadow:0 0 1.5vh #0c1018,0 0 .6vh #0c1018}
+.classement{list-style:none;margin:2vh 0 0;padding:0;font-family:Elite,monospace;font-size:2.8vh}
+.classement li{display:flex;justify-content:space-between;padding:.7vh 0;border-bottom:1px solid rgba(184,169,138,.18)}
+.ordre{list-style:none;margin:2vh 0 0;padding:0;columns:2;column-gap:4vw;font-family:Elite,monospace;font-size:2.6vh}
+.ordre li{break-inside:avoid;padding:.5vh 0;opacity:0;animation:apparait .6s forwards}
+.ordre .o-n{color:var(--os2);display:inline-block;width:3.4vh;font-size:2vh}
+.ordre .o-nom{position:relative;color:#9a917f}
+.ordre .o-nom::after{content:"";position:absolute;left:-.4vh;top:52%;height:.3vh;width:0;background:var(--sang2);animation:barre .5s forwards;animation-delay:inherit}
+.ordre .o-d{display:block;margin-left:3.4vh;font-size:1.8vh;color:#7d7566;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes apparait{to{opacity:1}} @keyframes barre{to{width:calc(100% + .8vh)}}
+/* flash */
 .flash{position:fixed;inset:0;background:rgba(5,7,10,.93);display:flex;align-items:center;justify-content:center;z-index:9;animation:flash 8s forwards}
-.flash .carton{min-width:60vw;padding:6vh 8vh;outline-offset:1.2vh}
-.flash .t{font-size:13vh;color:var(--sang);line-height:1} .flash .s{font-family:Fell,serif;font-size:5vh;margin-top:1vh;color:var(--encre)}
+.flash .carton{min-width:60vw;padding:6vh 8vh}
+.flash .t{font-size:10vh;color:var(--sang);line-height:1} .flash .s{font-family:Fell,serif;font-size:5vh;margin-top:1vh;color:var(--encre)}
 @keyframes flash{0%{opacity:0}5%{opacity:1}88%{opacity:1}100%{opacity:0;visibility:hidden}}
-.plein{position:fixed;right:1vw;bottom:1vh;color:#3b3a38;font-family:Elite,monospace;font-size:1.5vh;cursor:pointer;background:none;border:none;z-index:3}
-.classement li{font-size:3vh;padding:1.2vh .5vh}
+.plein{position:fixed;right:1vw;top:1vh;color:#3b3a38;font-family:Elite,monospace;font-size:1.5vh;cursor:pointer;background:none;border:none;z-index:3}
 body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transform:translateX(-50%);background:none;color:var(--or);font-family:Elite,monospace;letter-spacing:.3em;font-size:1.6vh;inset:auto;z-index:4}
-/* cimetière, brume et corbeaux */
-.cimetiere{position:fixed;left:0;right:0;bottom:0;height:26vh;z-index:1;pointer-events:none}
-.cimetiere svg{width:100%;height:100%;display:block}
-.brume{position:fixed;left:-50vw;right:-50vw;bottom:2vh;height:16vh;z-index:1;pointer-events:none;opacity:.55;
-  background:radial-gradient(ellipse 30vw 5vh at 20% 60%,rgba(220,225,235,.16),transparent 70%),radial-gradient(ellipse 40vw 6vh at 55% 40%,rgba(220,225,235,.13),transparent 70%),radial-gradient(ellipse 30vw 5vh at 85% 65%,rgba(220,225,235,.15),transparent 70%);
-  animation:brume 70s linear infinite alternate}
-.brume.b2{bottom:6vh;opacity:.4;animation-duration:95s;animation-direction:alternate-reverse}
-@keyframes brume{from{transform:translateX(-12vw)}to{transform:translateX(12vw)}}
+/* corbeaux */
 .corbeau{position:fixed;z-index:3;pointer-events:none;width:7vh;height:3vh;animation:vol linear forwards}
 .corbeau svg{width:100%;height:100%;overflow:visible}
 .corbeau .a1{animation:ailes .5s steps(1) infinite}.corbeau .a2{animation:ailes .5s steps(1) infinite reverse;opacity:0}
@@ -47,27 +64,14 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 @keyframes vol{from{transform:translate(0,0)}25%{transform:translate(-30vw,-2vh)}50%{transform:translate(-60vw,1.5vh)}75%{transform:translate(-90vw,-1vh)}to{transform:translate(-125vw,0)}}
 </style>
 </head><body>
-<div class="brume"></div><div class="brume b2"></div>
-<div class="cimetiere"><svg viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax slice">
- <defs><pattern id="grille" width="34" height="80" patternUnits="userSpaceOnUse"><rect x="14" y="16" width="5" height="64" fill="#050607"/><path d="M11 18 L16.5 4 L22 18Z" fill="#050607"/></pattern></defs>
- <g fill="#050607">
-  <path d="M1380 260 L1392 70 L1350 20 L1358 14 L1396 50 L1400 -30 L1412 -28 L1406 60 L1450 25 L1456 32 L1410 85 L1414 140 L1470 100 L1476 108 L1416 160 L1428 260Z"/>
-  <path d="M0 260 L0 190 Q250 160 520 178 Q800 196 1080 170 Q1330 150 1600 175 L1600 260Z"/>
-  <path d="M120 200 L120 128 Q120 98 150 98 Q180 98 180 128 L180 200Z"/>
-  <path d="M260 196 L260 144 L240 144 L240 132 L260 132 L260 100 L276 100 L276 132 L296 132 L296 144 L276 144 L276 196Z"/>
-  <path d="M380 200 L380 110 Q380 72 418 72 Q456 72 456 110 L456 200Z"/>
-  <path d="M560 205 L568 150 L614 150 L622 205Z"/>
-  <path d="M700 200 L700 140 L680 140 L680 128 L700 128 L700 90 L716 90 L716 128 L736 128 L736 140 L716 140 L716 200Z"/>
-  <path d="M840 196 L840 136 Q840 110 868 110 Q896 110 896 136 L896 196Z"/>
-  <path d="M990 192 L990 140 L1032 134 L1036 192Z"/>
-  <path d="M1130 186 L1130 120 Q1130 92 1160 92 Q1190 92 1190 120 L1190 186Z"/>
-  <path d="M1250 186 L1250 140 L1232 140 L1232 128 L1250 128 L1250 100 L1264 100 L1264 128 L1282 128 L1282 140 L1264 140 L1264 186Z"/>
- </g>
- <rect x="0" y="180" width="1600" height="80" fill="url(#grille)"/><rect x="0" y="214" width="1600" height="6" fill="#050607"/>
-</svg></div>
+<div class="decor"><div class="lune"></div><div class="nuage"></div><div class="nuage passe"></div>
+<object id="fond" data="decor/cimetiere_fond.svg" type="image/svg+xml"></object>
+<div class="fog f1"></div><div class="fog f2"></div>
+<object data="decor/arbre_gauche.svg" type="image/svg+xml"></object>
+<div class="fog f3"></div></div>
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=1797188082"></script>
-<script src="tele.js?v=1797188082"></script>
+<script src="commun.js?v=1797235591"></script>
+<script src="tele.js?v=1797235591"></script>
 </body></html>
