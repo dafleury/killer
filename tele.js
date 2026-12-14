@@ -57,11 +57,17 @@ function dessiner() {
     const b = t.bilan || { survivants: [], classement: [] }, v = b.vainqueurs || [];
     const autres = b.survivants.filter(x => !v.includes(x));
     const chutes = ordreChutes(t.fil);
-    app.innerHTML = titre + '<div class="carton" style="position:absolute;left:50%;transform:translateX(-50%);top:3.5vh;width:40vw;padding:1.6vh 2.4vh;box-sizing:border-box">' +
-      '<div class="h">— ' + (v.length > 1 ? 'VAINQUEURS' : 'VAINQUEUR') + ' —</div>' +
-      '<div class="t" style="font-size:' + (v.length > 2 ? '4.4vh' : '6.4vh') + ';color:var(--sang)">' + (v.map(esc).join(', ') || '—') + '</div>' +
-      '<div class="m">' + (b.kills_vainqueur || 0) + ' élimination' + (b.kills_vainqueur > 1 ? 's' : '') + (autres.length ? ' · survivant' + (autres.length > 1 ? 's' : '') + ' : ' + autres.map(esc).join(', ') : '') + '</div></div>' +
-      '<div class="fin-cols"><div><div class="etaient">Tueurs</div><ol class="classement">' + b.classement.slice(0, 8).map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
+    const mx = b.classement.length ? Math.max(...b.classement.map(c => c.kills)) : 0;
+    const f = mx > 0 ? b.classement.filter(c => c.kills === mx).map(c => c.nom) : [];
+    const meme = f.length && f.length === v.length && f.every(x => v.includes(x));
+    const carton = (h, noms, m, w) => '<div class="carton" style="width:' + w + ';padding:1.6vh 2.4vh;box-sizing:border-box">' +
+      '<div class="h">— ' + h + ' —</div><div class="t" style="font-size:' + (noms.length > 2 ? '4.4vh' : '6.4vh') + ';color:var(--sang)">' + (noms.map(esc).join(', ') || '—') + '</div><div class="m">' + m + '</div></div>';
+    const el = n => n + ' élimination' + (n > 1 ? 's' : '');
+    const mv = el(b.kills_vainqueur || 0) + (autres.length ? ' · survivant' + (autres.length > 1 ? 's' : '') + ' : ' + autres.map(esc).join(', ') : '');
+    app.innerHTML = titre + '<div style="position:absolute;left:50%;transform:translateX(-50%);top:3.5vh;display:flex;gap:2vw;align-items:stretch">' +
+      (meme || !f.length ? carton((v.length > 1 ? 'VAINQUEURS' : 'VAINQUEUR') + (meme ? ' ET FAUCHEUSE' : ''), v, mv, '42vw')
+        : carton(v.length > 1 ? 'VAINQUEURS' : 'VAINQUEUR', v, mv, '30vw') + carton('LA FAUCHEUSE', f, el(mx), '24vw')) + '</div>' +
+      '<div class="fin-cols"><div><div class="etaient">Tueurs</div><ol class="classement" style="font-size:' + Math.min(2.8, 56 / Math.max(b.classement.length, 1) / 1.7).toFixed(2) + 'vh">' + b.classement.map(c => '<li><span>' + esc(c.nom) + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>' +
       '<div><div class="etaient">Tombés</div><ol class="ordre" style="font-size:' + Math.min(2.5, 56 / Math.max(chutes.length, 1) / 1.5).toFixed(2) + 'vh">' + chutes.map((c, i) => '<li style="animation-delay:' + (1 + i * 0.7).toFixed(1) + 's"><span class="o-n">' + (i + 1) + '</span><span class="o-nom">' + esc(c.nom) + '</span>' + (c.d ? '<span class="o-d">' + esc(c.d) + '</span>' : '') + '</li>').join('') + '</ol></div></div>';
     return;
   }

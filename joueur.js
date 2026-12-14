@@ -227,6 +227,9 @@ function bilanHtml(r) {
   return '<div class="carte centre"><div class="grand">Fin de la partie</div>' +
     (v.length ? '<div class="lbl">' + (v.length > 1 ? 'Vainqueurs ex æquo' : 'Vainqueur') + '</div><div class="cible" style="font-size:36px">' + v.map(esc).join(', ') + '</div>' +
       '<p class="machine muted">' + (bl.kills_vainqueur || 0) + ' élimination' + (bl.kills_vainqueur > 1 ? 's' : '') + ', toujours en vie</p>' : '') +
+    (() => { const mx = bl.classement.length ? Math.max(...bl.classement.map(c => c.kills)) : 0; const f = mx > 0 ? bl.classement.filter(c => c.kills === mx).map(c => c.nom) : [];
+      if (!f.length || (f.length === v.length && f.every(x => v.includes(x)))) return f.length ? '<p class="machine">… et la faucheuse de la soirée</p>' : '';
+      return '<div class="lbl" style="margin-top:14px">La faucheuse</div><div class="cible" style="font-size:30px">' + f.map(esc).join(', ') + '</div><p class="machine muted">' + mx + ' élimination' + (mx > 1 ? 's' : '') + '</p>'; })() +
     (bl.survivants.length > v.length ? '<p class="machine" style="font-size:14px">Survivants : ' + bl.survivants.map(esc).join(', ') + '</p>' : '') + '</div>' +
     '<div class="carte"><div class="lbl">Classement des tueurs</div><ol class="classement">' +
     bl.classement.map(c => '<li><span>' + esc(c.nom) + (c.vivant ? ' <span class="muted" style="font-size:12px">· en vie</span>' : '') + '</span><span>' + c.kills + '</span></li>').join('') + '</ol></div>';
