@@ -4,7 +4,7 @@
 <title>Killer · écran</title>
 <link rel="icon" type="image/svg+xml" href="icone.svg">
 <link rel="apple-touch-icon" href="icone-180.png">
-<link rel="stylesheet" href="style.css?v=1797271195">
+<link rel="stylesheet" href="style.css?v=1797337749">
 <style>
 html,body{height:100%;overflow:hidden}
 body{background:linear-gradient(#1a2231,#121825 50%,#0c1018)}
@@ -41,6 +41,8 @@ body::before{display:none}
 .carton.milieu{position:absolute;left:50%;transform:translateX(-50%);top:63vh;width:44vw;padding:2.2vh 2.8vh;box-sizing:border-box}
 @keyframes entre{from{opacity:0}}
 .qr{position:absolute;right:2.2vw;bottom:3.3vh;opacity:.85} .qr svg{display:block}
+.accroche{font-family:Fell,serif;font-size:3.6vh;line-height:1.35;margin-top:4vh;color:var(--os)}
+.accroche b{color:var(--sang2);font-weight:normal}
 .noms{display:block;font-family:Elite,monospace;font-size:2.6vh;line-height:1.7;columns:3;column-gap:3vw;margin:3vh auto 0;width:max-content;max-width:60vw;text-align:left}
 .noms div{break-inside:avoid;white-space:nowrap}
 /* fin */
@@ -63,7 +65,7 @@ body::before{display:none}
 .plein{position:fixed;right:1vw;top:1vh;color:#3b3a38;font-family:Elite,monospace;font-size:1.5vh;cursor:pointer;background:none;border:none;z-index:3}
 body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transform:translateX(-50%);background:none;color:var(--or);font-family:Elite,monospace;letter-spacing:.3em;font-size:1.6vh;inset:auto;z-index:4}
 /* corbeaux */
-.corbeau{position:fixed;z-index:3;pointer-events:none;width:7vh;height:3vh;animation:vol linear forwards}
+.corbeau{position:fixed;z-index:1;pointer-events:none;width:7vh;height:3vh;animation:vol linear forwards}
 .corbeau svg{width:100%;height:100%;overflow:visible}
 .corbeau .a1{animation:ailes .5s steps(1) infinite}.corbeau .a2{animation:ailes .5s steps(1) infinite reverse;opacity:0}
 @keyframes ailes{0%{opacity:1}50%{opacity:0}}
@@ -78,6 +80,6 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=1797271195"></script>
-<script src="tele.js?v=1797271195"></script>
+<script src="commun.js?v=1797337749"></script>
+<script src="tele.js?v=1797337749"></script>
 </body></html>

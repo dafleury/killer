@@ -49,8 +49,8 @@ function dessiner() {
   }
   if (t.etat === 'inscription') {
     const n = t.inscrits.length;
-    app.innerHTML = titre + '<div class="centre-b" style="top:14vh;right:36vw"><div class="etaient">' + esc(t.nom || '') + '</div><div class="nb" style="font-size:18vh">' + n + '</div><div class="surv">inscrit' + (n > 1 ? 's' : '') + '</div>' +
-      '<div class="noms">' + t.inscrits.map(x => '<div>' + esc(x) + '</div>').join('') + '</div></div>' + qrDroite;
+    app.innerHTML = titre + '<div class="centre-b" style="top:14vh;right:6vw"><div class="etaient">' + esc(t.nom || '') + '</div><div class="nb" style="font-size:18vh">' + n + '</div><div class="surv">inscrit' + (n > 1 ? 's' : '') + '</div>' +
+      '<div class="accroche">Tout le monde est suspect.<br>Même celui qui te sert à boire.<br><b>Il ne peut en rester qu\'un.</b></div></div>' + qrDroite;
     return;
   }
   if (t.etat === 'finie') {
@@ -78,7 +78,7 @@ function dessiner() {
   if (ferme) {
     app.innerHTML = titre + '<div class="centre-b" style="top:7vh"><div class="etaient">Ils sont ' + t.total + '</div></div>' +
       '<div class="carton regles-t"><div class="h">— ' + (auSignal(t.ouverture) ? 'LA CHASSE N\'EST PAS ENCORE OUVERTE' : 'LA CHASSE OUVRE ' + (() => { const x = new Date(t.ouverture); return (x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : '')).toUpperCase(); })()) + ' —</div>' +
-      ['Ta victime et ta façon de la tuer sont sur ton téléphone.', 'Fais-lui faire ta mission sans éveiller ses soupçons.', 'Réussi ? Déclare-le : tu hérites de sa victime.', 'Ton tueur te traque. Démasque-le… mais si tu te trompes, c\'est toi qui meurs.', 'Reste discret : ne montre ton téléphone à personne, ne dis rien à personne.']
+      ['Ta victime et ta façon de la tuer sont sur ton téléphone.', 'Fais-lui faire ta mission sans éveiller ses soupçons.', 'Réussi ? Déclare-le : tu hérites de sa victime.', 'Ton tueur te traque. Démasque-le… mais si tu te trompes, c\'est toi qui meurs.', 'Ne montre rien, ne dis rien. Les bavards meurent en premier.']
         .map((l, i) => '<p' + (i === 4 ? ' class="fort"' : '') + '>— ' + l + '</p>').join('') + '</div>' + qr('15vh');
     return;
   }
@@ -92,6 +92,7 @@ async function charger() {
     const t = await rpc('killer_tele', { p_partie: PARTIE });
     const premier = t.fil[0];
     if (T && premier && dernierEv !== null && premier.a !== dernierEv && t.etat === 'en_cours') flash(premier, t.nb_survivants);
+    if (T && T.etat === 'en_cours' && t.etat === 'finie') finale(t);
     dernierEv = premier ? premier.a : '';
     T = t; dessiner();
   } catch (e) { if (!T) app.innerHTML = '<div class="centre-b etaient" style="top:45vh">Connexion…</div>'; }
@@ -121,8 +122,7 @@ function tonnerre() {
   f.frequency.setValueAtTime(2200, n); f.frequency.exponentialRampToValueAtTime(260, n + 0.5); f.frequency.exponentialRampToValueAtTime(120, n + d);
   g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(0.9, n + 0.04); g.gain.exponentialRampToValueAtTime(0.35, n + 0.6);
   // roulements
-  [1.1, 1.8, 2.6].forEach((t, i) => { g.gain.linearRampToValueAtTime(0.55 - i * 0.12, n + t); g.gain.exponentialRampToValueAtTime(0.2 - i * 0.05, n + t + 0.5); });
-  g.gain.exponentialRampToValueAtTime(0.001, n + d);
+  g.gain.exponentialRampToValueAtTime(0.001, n + d);   // un seul coup, puis le grondement s'éteint
   src.connect(f); f.connect(g); g.connect(ac.destination); src.start(n); src.stop(n + d);
 }
 // les navigateurs n'autorisent le son qu'après un clic sur la page
@@ -133,3 +133,43 @@ bSon.onclick = () => { sonActif = !sonActif; try { localStorage.setItem('killer_
 document.body.appendChild(bSon);
 
 charger(); setInterval(charger, 3000);
+
+// ---------- Il n'en reste qu'un : séquence de fin (son fabriqué : choc d'épées, crépitements, accord grave) ----------
+function sonFinal() {
+  const ac = sonActif && audio(); if (!ac || ac.state !== 'running') return;
+  const n = ac.currentTime, sortie = ac.createGain(); sortie.gain.value = 0.8; sortie.connect(ac.destination);
+  const bruit = (duree) => { const b = ac.createBuffer(1, ac.sampleRate * duree, ac.sampleRate), x = b.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); s.buffer = b; return s; };
+  // choc d'épées : partiels métalliques qui résonnent
+  [2093, 3271, 4519, 5987, 7310].forEach((f, i) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'sine';
+    g.gain.setValueAtTime(0.0001, n); g.gain.linearRampToValueAtTime(0.18 / (i + 1), n + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, n + 1.8 - i * 0.2);
+    o.connect(g); g.connect(sortie); o.start(n); o.stop(n + 2);
+  });
+  const cl = bruit(0.15), hp = ac.createBiquadFilter(), gc = ac.createGain(); hp.type = 'highpass'; hp.frequency.value = 2500;
+  gc.gain.setValueAtTime(0.6, n); gc.gain.exponentialRampToValueAtTime(0.001, n + 0.15); cl.connect(hp); hp.connect(gc); gc.connect(sortie); cl.start(n);
+  // crépitements électriques, de plus en plus serrés
+  for (let k = 0; k < 46; k++) {
+    const t0 = n + 0.7 + Math.pow(k / 46, 0.7) * 3.6, s = bruit(0.06), bp = ac.createBiquadFilter(), g = ac.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = 2500 + Math.random() * 4500; bp.Q.value = 3;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.25 + Math.random() * 0.35, t0 + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.05 + Math.random() * 0.05);
+    s.connect(bp); bp.connect(g); g.connect(sortie); s.start(t0);
+  }
+  const bz = ac.createOscillator(), gb = ac.createGain(), lp = ac.createBiquadFilter(); bz.type = 'sawtooth'; bz.frequency.value = 55; lp.type = 'lowpass'; lp.frequency.value = 900;
+  gb.gain.setValueAtTime(0.0001, n + 0.7); gb.gain.linearRampToValueAtTime(0.12, n + 2.5); gb.gain.exponentialRampToValueAtTime(0.0001, n + 4.6);
+  bz.connect(lp); lp.connect(gb); gb.connect(sortie); bz.start(n + 0.7); bz.stop(n + 4.7);
+  // accord grave et long (la mineur)
+  const filtre = ac.createBiquadFilter(); filtre.type = 'lowpass'; filtre.frequency.value = 1400; filtre.connect(sortie);
+  [55, 110, 164.8, 220, 261.6, 329.6].forEach((f, i) => [-3, 3].forEach(det => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = i < 2 ? 'sawtooth' : 'triangle'; o.frequency.value = f; o.detune.value = det;
+    g.gain.setValueAtTime(0.0001, n + 1.6); g.gain.linearRampToValueAtTime(0.05, n + 3.4); g.gain.setValueAtTime(0.05, n + 7); g.gain.exponentialRampToValueAtTime(0.0001, n + 11);
+    o.connect(g); g.connect(filtre); o.start(n + 1.6); o.stop(n + 11.2);
+  }));
+}
+function finale(t) {
+  const seul = t.bilan && t.bilan.survivants && t.bilan.survivants.length === 1;
+  sonFinal(); setTimeout(tonnerre, 300);
+  for (let i = 0; i < 9; i++) corbeau(i * 0.2);
+  const f = document.createElement('div'); f.className = 'flash'; f.style.animationDuration = '9s';
+  f.innerHTML = '<div class="carton"><div class="t">' + (seul ? 'Il n\'en reste qu\'un' : 'La chasse est terminée') + '</div></div>';
+  document.body.appendChild(f); setTimeout(() => f.remove(), 9500);
+}

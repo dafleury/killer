@@ -124,7 +124,7 @@ function recu(r) {
     if (derniere) { D.nouvelle = derniere.split('|')[0] === r.cible ? 'mission' : 'cible'; vibrer([200, 100, 200]); }
     ecrire(CLE_LS + '_cible', actuelle);
   } else if (avant && avant.nouvelle && actuelle === derniere) D.nouvelle = avant.nouvelle;
-  if (r.contre_moi && !(avant && avant.contre_moi)) vibrer([400, 150, 400]);
+  if (r.contre_moi && lire(CLE_LS + '_rec') !== String(r.contre_moi.id)) { ecrire(CLE_LS + '_rec', String(r.contre_moi.id)); vibrer([400, 150, 400]); }
   dessiner();
 }
 const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} eclair(); };
@@ -153,16 +153,14 @@ function dessiner() {
         '<p style="font-family:Fell,serif;font-size:24px;line-height:1.25;margin:14px 0 18px">On attend le lancement de la soirée…</p>' +
         '<div class="lbl">Tes façons de tuer</div>' + mm.map(m => '<p class="machine" style="margin:4px 0;font-size:13px">' + esc(m.texte) + '</p>').join('') +
         '<button class="btn petit" id="modifier" style="margin-top:10px">Modifier mes façons de tuer</button></div>' +
-        '<p class="machine muted centre" style="font-size:13px">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' pour l\'instant.</p>' +
-        '<button class="mini" id="abandon">Finalement, je ne joue pas</button>';
+        '<p class="machine muted centre" style="font-size:13px">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' pour l\'instant.</p>';
     } else {
       h = tete + '<div class="carte"><div class="lbl">Tes façons de tuer · ' + mm.length + '/3</div>' +
-        '<p class="machine" style="font-size:14px;line-height:1.45;margin:8px 0">Propose 3 façons de tuer quelqu\'un : une chose à lui faire faire sans qu\'il se méfie, faisable par un enfant.</p>' +
+        '<p class="machine" style="font-size:14px;line-height:1.45;margin:8px 0">Propose 3 façons de tuer quelqu\'un : une chose à faire faire à ta victime sans qu\'elle se méfie, faisable par un enfant.</p>' +
         mm.map(m => '<div class="ma-mission"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-modif="' + m.id + '">modifier</button></div>').join('') +
-        (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Ex. : lui faire chanter une chanson"></textarea><button class="btn plein" id="ajout-mission">Ajouter</button>' : '') +
+        (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Ex. : faire chanter une chanson à ta victime"></textarea><button class="btn plein" id="ajout-mission">Ajouter</button>' : '') +
         '<details style="margin-top:10px"><summary>Besoin d\'idées ?</summary><ul>' + EXEMPLES.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details>' +
-        (mm.length >= 3 ? '<button class="btn rouge" id="fini-modif">C\'est bon</button>' : '') + '</div>' +
-        '<button class="mini" id="abandon">Finalement, je ne joue pas</button>';
+        (mm.length >= 3 ? '<button class="btn rouge" id="fini-modif">C\'est bon</button>' : '') + '</div>';
     }
   } else if (r.etat === 'finie') {
     h = tete + bilanHtml(r) + victimes;
@@ -175,7 +173,7 @@ function dessiner() {
   } else {
     const md = r.ma_demande, dc = r.contre_moi, bloque = !r.ouvert || !!dc;
     h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
-      (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Quelqu\'un prétend t\'avoir eu.<span>Appuie pour voir qui</span></button>' : '') +
+      (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Ton tueur dit avoir rempli son contrat.<span>Tu confirmes ?</span></button>' : '') +
       (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
       (r.nouvelle ? '<div class="nouvelle">Découvre ta nouvelle mission ici ↓</div>' : '') +
       '<div class="carte mission-carte">' + (montre
@@ -237,12 +235,13 @@ function bilanHtml(r) {
 
 async function repondreFenetre() {
   const dc = D.contre_moi; if (!dc) return;
-  const c = await fenetre('<h3>' + esc(dc.tueur) + '</h3><p>prétend t\'avoir éliminé avec la mission :</p><p style="color:var(--os);font-size:18px">' + esc(dc.mission) + '</p>',
-    [{ t: 'Oui, c\'est vrai', v: 'oui', cls: 'plein' }, { t: 'Non, je conteste', v: 'non', cls: 'rouge' }, { t: 'Plus tard', v: null, cls: 'discret' }]);
+  const c = await fenetre('<p class="lbl centre">Ton tueur</p><h3 class="centre" style="color:var(--sang2);font-size:30px;margin:4px 0 14px">' + esc(dc.tueur) + '</h3>' +
+    '<div class="parch-mission"><div class="lbl">dit t\'avoir eu avec</div>' + esc(dc.mission) + '</div>',
+    [{ t: 'Oui, c\'est vrai', v: 'oui', cls: 'plein' }, { t: 'Non, je conteste', v: 'non', cls: 'rouge' }]);
   if (c === 'oui') repondre(true); else if (c === 'non') repondre(false);
 }
 
-const EXEMPLES = ['Lui faire chanter une chanson', 'Lui faire te servir un verre', 'Le faire monter sur une chaise', 'Lui faire tenir un meeple', 'Lui faire dire « échec et mat »', 'Lui faire te raconter une blague'];
+const EXEMPLES = ['Faire chanter une chanson à ta victime', 'Te faire servir un verre par ta victime', 'Faire monter ta victime sur une chaise', 'Faire marcher ta victime à reculons', 'Faire dire le mot « Chamallow » à ta victime', 'Te faire raconter une blague par ta victime'];
 
 async function modifierMission(id) {
   const m = (D.mes_missions || []).find(x => x.id === id); if (!m) return;

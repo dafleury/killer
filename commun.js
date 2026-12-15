@@ -28,6 +28,7 @@ function fenetre(html, boutons) {
     f.innerHTML = '<div class="fenetre">' + html + '<div class="fen-btns">' +
       (boutons || [{ t: 'OK', v: true }]).map((b, i) => '<button class="btn ' + (b.cls || '') + '" data-i="' + i + '">' + esc(b.t) + '</button>').join('') + '</div></div>';
     f.addEventListener('click', e => {
+      if (e.target === f) { f.remove(); res(null); return; }   // toucher à côté ferme sans répondre
       const b = e.target.closest('[data-i]'); if (!b) return;
       const def = (boutons || [{ v: true }])[+b.dataset.i];
       const champ = f.querySelector('input,select,textarea');
