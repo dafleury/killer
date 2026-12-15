@@ -281,7 +281,7 @@ function dessiner() {
 
   zone('z-dem', A.demandes.length ? '<div class="carte"><h3>À arbitrer</h3>' + A.demandes.map(d =>
     '<div class="demande"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
-    (d.etat === 'contestee' ? esc(d.victime) + ' conteste.' : 'Pas de réponse depuis ' + d.minutes + ' min.') +
+    (d.etat === 'contestee' ? esc(d.victime) + ' conteste.' : d.minutes < 1 ? 'Attend la réponse de ' + esc(d.victime) + '.' : 'Pas de réponse depuis ' + d.minutes + ' min.') +
     '<div><button class="btn petit plein" data-a="arbitrer_ok" data-id="' + d.id + '">Valider</button><button class="btn petit" data-a="arbitrer_non" data-id="' + d.id + '">Refuser</button></div></div>').join('') + '</div>' : '');
 
   zone('z-j', js.map(j => {

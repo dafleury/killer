@@ -858,7 +858,7 @@ begin
         'etat', d.etat, 'minutes', floor(extract(epoch from now() - d.cree_a) / 60)) order by d.id)
       from killer_demandes d join killer_joueurs t on t.id = d.tueur_id join killer_joueurs vi on vi.id = d.victime_id
       left join killer_missions m on m.id = d.mission_id
-      where d.partie_id = p_partie and (d.etat = 'contestee' or (d.etat = 'attente' and d.cree_a < now() - interval '10 minutes'))), '[]'),
+      where d.partie_id = p_partie and d.etat in ('attente', 'contestee')), '[]'),   -- visibles tout de suite par l'organisateur
     -- s'il joue, l'organisateur ne voit que les missions qu'il connaît déjà (choisies dans la banque ou écrites par lui) ;
     -- les nouvelles propositions des joueurs restent secrètes. S'il ne joue pas, il voit tout.
     'missions', coalesce((select json_agg(json_build_object('id', m.id, 'texte', m.texte, 'auteur', pr.nom, 'active', m.active) order by m.id)
