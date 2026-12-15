@@ -1,6 +1,8 @@
 // Killer — page joueur
 const BORNE = PARAMS.has('borne');           // téléphone partagé : rien n'est retenu, déconnexion auto
-const CLE_LS = 'killer2_' + PARTIE;         // v2 : on retient le profil (permanent), plus la ligne de joueur
+const CLE_LS = 'killer2_' + PARTIE;
+// mémoire « déjà vu » rangée par joueur (plusieurs joueurs dans un même navigateur ne se gênent pas)
+const cleVu = k => CLE_LS + '_' + k + '_' + (moi ? (moi.profil || 'j' + moi.id) : '');         // v2 : on retient le profil (permanent), plus la ligne de joueur
 let moi = null;                                // {profil, code, nom, id = ligne de joueur dans la partie en cours}
 let editionMissions = false;                   // « Modifier mes façons de tuer »
 let D = null;                                  // dernier état reçu
@@ -119,12 +121,12 @@ function ecranHorsPartie(a) {
 function recu(r) {
   const avant = D; D = r;
   // nouvelle cible ?
-  const derniere = lire(CLE_LS + '_cible'), actuelle = r.cible ? r.cible + '|' + r.mission : null;
+  const derniere = lire(cleVu('cible')), actuelle = r.cible ? r.cible + '|' + r.mission : null;
   if (actuelle && derniere !== actuelle) {
     if (derniere) { D.nouvelle = derniere.split('|')[0] === r.cible ? 'mission' : 'cible'; vibrer([200, 100, 200]); }
-    ecrire(CLE_LS + '_cible', actuelle);
+    ecrire(cleVu('cible'), actuelle);
   } else if (avant && avant.nouvelle && actuelle === derniere) D.nouvelle = avant.nouvelle;
-  if (r.contre_moi && lire(CLE_LS + '_rec') !== String(r.contre_moi.id)) { ecrire(CLE_LS + '_rec', String(r.contre_moi.id)); vibrer([400, 150, 400]); }
+  if (r.contre_moi && lire(cleVu('rec')) !== String(r.contre_moi.id)) { ecrire(cleVu('rec'), String(r.contre_moi.id)); vibrer([400, 150, 400]); }
   dessiner();
 }
 const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} eclair(); };
@@ -148,11 +150,12 @@ function dessiner() {
     h = tete + '<div class="carte centre"><p class="machine">Tu as indiqué que tu ne jouerais pas. Changé d\'avis ? Préviens David.</p></div>';
   } else if (r.etat === 'inscription') {
     const mm = r.mes_missions || [];
-    if (mm.length >= 3 && !editionMissions) {
+    const fini = mm.length >= 3 || lire(cleVu('fini')) === String(moi.id);
+    if (fini && !editionMissions) {
       h = tete + '<div class="carte centre"><div class="grand">Inscription validée</div>' +
         '<p style="font-family:Fell,serif;font-size:24px;line-height:1.25;margin:14px 0 18px">On attend le lancement de la soirée…</p>' +
         '<div class="lbl">Tes façons de tuer</div>' + mm.map(m => '<p class="machine" style="margin:4px 0;font-size:13px">' + esc(m.texte) + '</p>').join('') +
-        '<button class="btn petit" id="modifier" style="margin-top:10px">Modifier mes façons de tuer</button></div>' +
+        '<button class="btn petit" id="modifier" style="margin-top:10px">' + (mm.length < 3 ? 'Ajouter ou modifier mes façons de tuer' : 'Modifier mes façons de tuer') + '</button></div>' +
         '<p class="machine muted centre" style="font-size:13px">' + r.nb_inscrits + ' inscrit' + (r.nb_inscrits > 1 ? 's' : '') + ' pour l\'instant.</p>';
     } else {
       h = tete + '<div class="carte"><div class="lbl">Tes façons de tuer · ' + mm.length + '/3</div>' +
@@ -160,7 +163,7 @@ function dessiner() {
         mm.map(m => '<div class="ma-mission"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-modif="' + m.id + '">modifier</button></div>').join('') +
         (mm.length < 3 ? '<textarea id="nv-mission" rows="2" maxlength="200" placeholder="Ex. : faire chanter une chanson à ta victime"></textarea><button class="btn plein" id="ajout-mission">Ajouter</button>' : '') +
         '<details style="margin-top:10px"><summary>Besoin d\'idées ?</summary><ul>' + EXEMPLES.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></details>' +
-        (mm.length >= 3 ? '<button class="btn rouge" id="fini-modif">C\'est bon</button>' : '') + '</div>';
+        (mm.length >= 3 || fini ? '<button class="btn rouge" id="fini-modif">C\'est bon</button>' : '<button class="btn rouge" id="fini-modif">Terminer mon inscription</button>') + '</div>';
     }
   } else if (r.etat === 'finie') {
     h = tete + bilanHtml(r) + victimes;
@@ -173,7 +176,7 @@ function dessiner() {
   } else {
     const md = r.ma_demande, dc = r.contre_moi, bloque = !r.ouvert || !!dc;
     h = tete + '<div class="reste">' + (r.en_jeu === r.total ? 'Ils sont <b>' + r.total + '</b> en jeu' : 'Ils sont encore <b>' + r.en_jeu + '</b> sur ' + r.total) + '</div>' +
-      (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte">☠ Ton tueur dit avoir rempli son contrat.<span>Tu confirmes ?</span></button>' : '') +
+      (dc && dc.etat === 'attente' ? '<button class="btn alerte-btn" id="alerte"><b class="crane">☠</b>Ton tueur dit avoir rempli son contrat.<span>Tu confirmes ?</span></button>' : '') +
       (dc && dc.etat === 'contestee' ? '<p class="etat rouge">Tu as contesté l\'élimination de ' + esc(dc.tueur) + '. L\'organisateur va trancher ; en attendant, tu ne peux rien faire.</p>' : '') +
       (r.nouvelle ? '<div class="nouvelle">Découvre ta nouvelle mission ici ↓</div>' : '') +
       '<div class="carte mission-carte">' + (montre
@@ -204,7 +207,7 @@ function dessiner() {
   if (b('abandon')) b('abandon').onclick = abandonner;
   if (b('echange')) b('echange').onclick = echanger;
   if (b('modifier')) b('modifier').onclick = () => { editionMissions = true; cleRendu = ''; dessiner(); };
-  if (b('fini-modif')) b('fini-modif').onclick = () => { editionMissions = false; cleRendu = ''; dessiner(); };
+  if (b('fini-modif')) b('fini-modif').onclick = () => { ecrire(cleVu('fini'), String(moi.id)); editionMissions = false; cleRendu = ''; dessiner(); };
   if (b('ajout-mission')) b('ajout-mission').onclick = async () => {
     const t = b('nv-mission').value.trim(); if (!t) return;
     try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: t }); if (!x.ok) toast(x.err); else toast('Ajoutée'); } catch (e) { toast('Problème de connexion'); }
