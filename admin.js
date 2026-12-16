@@ -62,7 +62,15 @@ async function voirArchives() {
     plein('<h2 style="font-size:30px">' + esc(p.nom) + '</h2><p class="machine">' + p.parties + ' partie(s) · ' + p.kills + ' victime(s) · ' + p.victoires + ' victoire(s)</p>' +
       (p.detail.length ? p.detail.map(d => '<div class="carte"><div class="lbl">' + esc(d.partie) + ' · ' + dateFr(d.date) + '</div><p class="machine">' +
         (d.statut === 'vivant' ? 'Survivant' : d.statut === 'parti' ? 'A quitté la partie' : 'Tué par ' + esc(d.tue_par || '?')) + ' · ' + d.kills + ' victime(s)' +
-        (d.victimes.length ? ' : ' + d.victimes.map(esc).join(', ') : '') + '</p></div>').join('') : '<p class="machine muted">Aucune partie terminée.</p>'));
+        (d.victimes.length ? ' : ' + d.victimes.map(esc).join(', ') : '') + '</p></div>').join('') : '<p class="machine muted">Aucune partie terminée.</p>') +
+      '<button class="btn rouge" id="pr-suppr" style="margin-top:24px">Supprimer ce profil</button>')
+      .querySelector('#pr-suppr').onclick = async () => {
+        if (!await fenetre('<h3>Supprimer ' + esc(p.nom) + ' ?</h3><p>Le profil ne pourra plus se connecter. Son prénom reste dans le récit des parties gardées.</p>',
+          [{ t: 'Supprimer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) return;
+        const x = await rpc('killer_admin_action', { p_partie: PARTIE, p_code: code, p_action: 'profil_supprimer', p_id: p.id, p_texte: null }).catch(() => null);
+        if (!x || !x.ok) return toast(x ? x.err : 'Problème de connexion');
+        toast('Profil supprimé'); document.querySelectorAll('.plein-cadre').forEach(e => e.remove()); voirArchives();
+      };
   });
 }
 
@@ -73,14 +81,23 @@ async function voirPartie(id) {
   const phr = e => e.type === 'elimination' ? esc(e.victime) + ' tué par ' + esc(e.tueur) + (e.mission ? ' — ' + esc(e.mission) : '')
     : e.type === 'accusation_juste' ? esc(e.accusateur) + ' démasque son tueur ' + esc(e.victime) : e.type === 'accusation_fausse' ? esc(e.victime) + ' accuse à tort' + (e.tueur ? ' (son tueur : ' + esc(e.tueur) + ')' : '')
     : e.type === 'depart' ? esc(e.victime) + ' quitte la partie' : e.type === 'retour' ? esc(e.victime) + ' revient en jeu' : esc(e.victime);
-  plein('<h2 style="font-size:30px">' + esc(r.nom) + '</h2><p class="machine muted">' + dateFr(r.cree_a) + '</p>' +
+  const fp = plein('<h2 style="font-size:30px">' + esc(r.nom) + '</h2><p class="machine muted">' + dateFr(r.cree_a) + '</p>' +
     (v.length ? '<p class="machine">' + (v.length > 1 ? 'Vainqueurs : ' : 'Vainqueur : ') + v.map(esc).join(', ') + '</p>' : '') +
     '<table class="tab"><tr><th>Joueur</th><th>Tués</th><th>Sort</th></tr>' + r.joueurs.map(j => '<tr><td>' + esc(j.nom) + '<br><span class="muted" style="font-size:12px">' +
       (j.victimes.length ? 'a tué ' + j.victimes.map(esc).join(', ') : '') + '</span></td><td>' + j.kills + '</td><td>' +
       (j.statut === 'vivant' ? 'survivant' : j.statut === 'parti' ? 'parti' : 'tué par ' + esc(j.tue_par || '?')) + '</td></tr>').join('') + '</table>' +
     '<h3 style="margin-top:20px">Le récit</h3>' + r.fil.slice().reverse().map(e => '<p class="machine" style="font-size:14px;margin:6px 0"><span class="muted">' +
       new Date(e.a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</span> ' + phr(e) + '</p>').join('') +
-    '<h3 style="margin-top:20px">Les façons de tuer proposées</h3>' + r.joueurs.filter(j => j.missions.length).map(j => '<p class="machine" style="font-size:14px"><b>' + esc(j.nom) + '</b> : ' + j.missions.map(esc).join(' · ') + '</p>').join(''));
+    '<h3 style="margin-top:20px">Les façons de tuer proposées</h3>' + r.joueurs.filter(j => j.missions.length).map(j => '<p class="machine" style="font-size:14px"><b>' + esc(j.nom) + '</b> : ' + j.missions.map(esc).join(' · ') + '</p>').join('') +
+    (r.archivee ? '<button class="btn rouge" id="pa-suppr" style="margin-top:24px">Supprimer cette partie</button>' : ''));
+  const bs = fp.querySelector('#pa-suppr');
+  if (bs) bs.onclick = async () => {
+    if (!await fenetre('<h3>Supprimer « ' + esc(r.nom) + ' » ?</h3><p>Participations, façons de tuer proposées, meurtres et récit seront effacés.</p>',
+      [{ t: 'Supprimer', v: true, cls: 'rouge' }, { t: 'Annuler', v: false, cls: 'discret' }])) return;
+    const x = await rpc('killer_admin_action', { p_partie: PARTIE, p_code: code, p_action: 'partie_supprimer', p_id: null, p_texte: id }).catch(() => null);
+    if (!x || !x.ok) return toast(x ? x.err : 'Problème de connexion');
+    toast('Partie supprimée'); document.querySelectorAll('.plein-cadre').forEach(e => e.remove()); voirArchives();
+  };
 }
 
 async function voirBanque() {

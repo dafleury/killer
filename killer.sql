@@ -523,6 +523,28 @@ begin
     if g is null then return json_build_object('ok', false, 'err', 'Aucune partie'); end if;
     perform killer__verrou(g);
     return killer__action(g, 'orga', killer__profil(g, p_texte), null);
+  elsif p_action = 'partie_supprimer' then
+    -- une partie archivée, avec tout ce qu'elle contient (participations, façons de tuer, meurtres, récit)
+    if not exists (select 1 from killer_parties where id = p_texte and espace = p_partie and archivee and id not like '%-idees') then
+      return json_build_object('ok', false, 'err', 'Seule une partie archivée peut être supprimée'); end if;
+    delete from killer_demandes where partie_id = p_texte;
+    delete from killer_evenements where partie_id = p_texte;
+    update killer_joueurs set mission_id = null, cible_id = null, elimine_par = null where partie_id = p_texte;
+    update killer_parties set orga_joueur_id = null where id = p_texte;
+    delete from killer_missions where partie_id = p_texte;
+    delete from killer_joueurs where partie_id = p_texte;
+    delete from killer_parties where id = p_texte;
+    return json_build_object('ok', true);
+  elsif p_action = 'profil_supprimer' then
+    -- le profil disparaît ; son prénom reste dans le récit des parties gardées
+    if not exists (select 1 from killer_profils where id = p_id and espace = p_partie) then
+      return json_build_object('ok', false, 'err', 'Profil introuvable'); end if;
+    if exists (select 1 from killer_joueurs j join killer_parties pa on pa.id = j.partie_id
+               where j.profil_id = p_id and not pa.archivee and pa.etat <> 'finie') then
+      return json_build_object('ok', false, 'err', 'Il est dans la partie en cours : retire-le d''abord de la partie'); end if;
+    update killer_joueurs set profil_id = null where profil_id = p_id;
+    delete from killer_profils where id = p_id;
+    return json_build_object('ok', true);
   elsif p_action in ('idee_ajouter', 'idee_modifier', 'idee_supprimer', 'idees_importer') then
     declare bq text := p_partie || '-idees'; x json; n int := 0; d int := 0; o int; t text; th text;
     begin
@@ -589,7 +611,7 @@ begin
   if not found then return json_build_object('ok', false, 'err', 'Partie introuvable'); end if;
   if pa.etat <> 'finie' and not pa.archivee and pa.orga_profil_id is not null then
     return json_build_object('ok', false, 'err', 'Tu joues dans cette partie : son récit sera visible une fois terminée'); end if;
-  return json_build_object('ok', true, 'nom', pa.nom, 'cree_a', pa.cree_a, 'etat', pa.etat,
+  return json_build_object('ok', true, 'nom', pa.nom, 'cree_a', pa.cree_a, 'etat', pa.etat, 'archivee', pa.archivee,
     'bilan', killer__bilan(pa.id), 'fil', killer__fil(pa.id, true),
     'joueurs', coalesce((select json_agg(json_build_object('nom', j.nom, 'statut', j.statut, 'kills', j.kills,
         'tue_par', (select nom from killer_joueurs where id = j.elimine_par),
