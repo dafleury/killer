@@ -4,7 +4,7 @@
 <title>Killer · écran</title>
 <link rel="icon" type="image/svg+xml" href="icone.svg">
 <link rel="apple-touch-icon" href="icone-180.png">
-<link rel="stylesheet" href="style.css?v=2612171714">
+<link rel="stylesheet" href="style.css?v=2612172022">
 <style>
 html,body{height:100%;overflow:hidden}
 body{background:linear-gradient(#1a2231,#121825 50%,#0c1018)}
@@ -38,7 +38,9 @@ body::before{display:none}
 .regles-t .h{text-align:center;margin-bottom:2.4vh}
 .regles-t p{font-family:Fell,serif;font-size:3.9vh;line-height:1.2;margin:1.4vh 0}
 .regles-t p.fort{color:var(--sang);margin-top:2.6vh}
-.carton.milieu{position:absolute;left:50%;transform:translateX(-50%);top:63vh;width:44vw;padding:2.2vh 2.8vh;box-sizing:border-box}
+.carton.milieu{position:absolute;left:50%;transform:translateX(-50%);bottom:3vh;width:48vw;padding:2vh 2.8vh;box-sizing:border-box}
+.carton .avant{border-top:1px solid rgba(60,35,10,.35);margin-top:1.4vh;padding-top:1vh;text-align:left;font-family:Elite,monospace;color:var(--encre2);font-size:1.9vh;opacity:.85}
+.carton .avant div{margin-top:.45vh}.carton .avant span{display:inline-block;width:6.5em}
 @keyframes entre{from{opacity:0}}
 .qr{position:absolute;right:2.2vw;bottom:3.3vh;opacity:.85} .qr svg{display:block}
 .accroche{font-family:Fell,serif;font-size:3.6vh;line-height:1.35;margin-top:4vh;color:var(--os)}
@@ -80,6 +82,6 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=2612171714"></script>
-<script src="tele.js?v=2612171714"></script>
+<script src="commun.js?v=2612172022"></script>
+<script src="tele.js?v=2612172022"></script>
 </body></html>

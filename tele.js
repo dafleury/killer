@@ -4,10 +4,56 @@ const URLJ = lien('index.html');
 let T = null, dernierEv = null, cle = '';
 const heure = a => new Date(a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
 
-// pendant la partie, le fil est anonyme (ni nom, ni mission) : seule la fin révèle tout
+// pendant la partie, le fil est anonyme (pas de nom ; pour une mort, seulement le gage, reformulé) : seule la fin révèle tout
+const TITRES = ['Quelqu\'un est tombé', 'Encore un de moins', 'Un fauteuil vient de se libérer', 'Paix à son âme', 'Une victime de plus',
+  'Le cimetière s\'agrandit', 'Une place de plus au cimetière', 'Contrat rempli', 'Mission accomplie', 'Un joueur nous a quittés',
+  'Une minute de silence', 'Le tueur a encore frappé', 'Personne n\'a rien vu', 'Du travail propre', 'Les corbeaux sont repus',
+  'La Faucheuse est passée', 'Repose en paix', 'Un de plus pour la fosse', 'Ni vu ni connu', 'Rideau', 'Game over', 'Fin de partie pour quelqu\'un'];
+// ordre des titres propre à la partie (tiré une fois, sans répétition avant d'avoir tout vu)
+let ordreTitres = null, graineTitres = '';
+function titreMort(k, graine) {
+  if (!ordreTitres || graine !== graineTitres) {
+    let h = 7; for (const c of graine) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const alea = () => { h = (h * 1103515245 + 12345) >>> 0; return h / 4294967296; };
+    ordreTitres = TITRES.map((_, i) => i); graineTitres = graine;
+    for (let i = ordreTitres.length - 1; i > 0; i--) { const j = Math.floor(alea() * (i + 1)); [ordreTitres[i], ordreTitres[j]] = [ordreTitres[j], ordreTitres[i]]; }
+  }
+  return TITRES[ordreTitres[k % TITRES.length]];
+}
+// numérote les morts du fil, de la plus ancienne à la plus récente
+function numeroter(fil) {
+  let k = 0; const graine = PARTIE + (fil.length ? fil[fil.length - 1].a : '');
+  for (let i = fil.length - 1; i >= 0; i--) if (fil[i].type === 'elimination') { fil[i].k = k++; fil[i].g = graine; }
+}
+// gage vu de la télé : « Faire dire X à ta victime » → « On lui a fait dire X »…
+function possessif(x) {
+  const m = x.match(/\b(tes|ton|ta) (\S+)/i);
+  if (m) x = x.slice(0, m.index) + { tes: 'les', ton: 'le', ta: 'la' }[m[1].toLowerCase()] + ' ' + m[2] + ' de son tueur' + x.slice(m.index + m[0].length);
+  return x.replace(/\bvotre /g, 'leur ');
+}
+const PARTICIPES = { gagner: 'gagné', jouer: 'joué', danser: 'dansé', 'enchaîner': 'enchaîné', discuter: 'discuté', trinquer: 'trinqué', parler: 'parlé', chanter: 'chanté' };
+function actionTele(g) {
+  g = String(g || '').trim().replace(/[\s.!]+$/, '').replace(/\s+/g, ' ');
+  if (!g) return '';
+  let m;
+  if ((m = g.match(/^te faire (.+?) par ta victime(.*)$/i))) return 'Son tueur s\'est fait ' + possessif(m[1] + m[2]);
+  if ((m = g.match(/^faire (.+?) à ta victime(.*)$/i))) return 'On lui a fait ' + possessif(m[1]) + m[2];
+  if ((m = g.match(/^faire (.+?) par ta victime(.*)$/i))) return 'On lui a fait ' + possessif(m[1]) + m[2];
+  if ((m = g.match(/^faire (\S+) ta victime(.*)$/i))) return 'On l\'a fait ' + m[1] + possessif(m[2]);
+  if ((m = g.match(/^sortir (.+?) avec ta victime$/i))) return 'Son tueur est sorti ' + m[1] + ' avec sa victime';
+  if ((m = g.match(/^(\S+) (.+)$/)) && PARTICIPES[m[1].toLowerCase()] && /ta victime/i.test(m[2])) return 'Son tueur a ' + PARTICIPES[m[1].toLowerCase()] + ' ' + m[2].replace(/ta victime/gi, 'sa victime');
+  if ((m = g.match(/^faire (un|une) (.+ ta victime.*)$/i))) return 'Son tueur a fait ' + m[1] + ' ' + m[2].replace(/ta victime/gi, 'sa victime');
+  // tournure non reconnue : le gage tel quel, en parlant de « la victime »
+  let x = ' ' + g + ' ';
+  x = x.replace(/ ta victime/gi, ' la victime').replace(/ te /gi, ' se ').replace(/ t'/gi, " s'").replace(/ ton /gi, ' son ').replace(/ tes /gi, ' ses ');
+  x = x.trim(); return 'Mode opératoire : ' + x.charAt(0).toLowerCase() + x.slice(1);
+}
 const ANONYME = { retour: 'Quelqu\'un revient d\'entre les morts…', elimination: 'Quelqu\'un est tombé', accusation_juste: 'Un tueur a été démasqué', accusation_fausse: 'Une accusation ratée a coûté cher', depart: 'Un joueur a quitté la partie' };
 function phrase(e) {
-  if (!e.victime) return { t: ANONYME[e.type] || 'Il s\'est passé quelque chose…', m: '', s: '' };
+  if (!e.victime) {
+    if (e.type === 'elimination' && e.k !== undefined) return { t: titreMort(e.k, e.g), m: e.mission ? esc(actionTele(e.mission)) : '', s: '' };
+    return { t: ANONYME[e.type] || 'Il s\'est passé quelque chose…', m: '', s: '' };
+  }
   if (e.type === 'elimination') return { t: esc(e.victime) + ' a été éliminé·e' + (e.tueur ? ' par ' + esc(e.tueur) : ''), m: e.mission ? 'Mission : ' + esc(e.mission) : '', s: 'a été éliminé·e' };
   if (e.type === 'accusation_juste') return { t: esc(e.accusateur) + ' a démasqué son tueur : ' + esc(e.victime) + ' est éliminé·e', m: '', s: 'démasqué·e par ' + esc(e.accusateur) };
   if (e.type === 'accusation_fausse') return { t: esc(e.victime) + ' s\'est trompé·e d\'accusation et est éliminé·e', m: e.tueur ? 'Son tueur était ' + esc(e.tueur) : '', s: 's\'est trompé·e d\'accusation' };
@@ -19,7 +65,7 @@ function phrase(e) {
 function flash(e, reste) {
   if (e.type === 'depart') return;
   const p = phrase(e), f = document.createElement('div'); f.className = 'flash';
-  f.innerHTML = '<div class="carton"><div class="h">— ' + heure(e.a) + ' —</div><div class="t" style="font-size:10vh">' + p.t + '</div><div class="s">Il en reste ' + reste + '</div></div>';
+  f.innerHTML = '<div class="carton"><div class="h">— ' + heure(e.a) + ' —</div><div class="t" style="font-size:10vh">' + p.t + '</div>' + (p.m ? '<div class="m" style="font-size:3.6vh">' + p.m + '</div>' : '') + '<div class="s">Il en reste ' + reste + '</div></div>';
   document.body.appendChild(f); setTimeout(() => f.remove(), 8200);
 }
 
@@ -82,7 +128,12 @@ function dessiner() {
         .map((l, i) => '<p' + (i === 4 ? ' class="fort"' : '') + '>— ' + l + '</p>').join('') + '</div>' + qr('15vh');
     return;
   }
-  if (e) carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + phrase(e).t + '</div>';
+  if (e) {
+    const p = phrase(e);
+    carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '');
+    const avant = t.fil.slice(1).filter(x => x.type !== 'depart').slice(0, 4);
+    if (avant.length) carton += '<div class="avant">' + avant.map(x => { const q = phrase(x); return '<div><span>' + heure(x.a) + '</span>' + (q.m || q.t) + '</div>'; }).join('') + '</div>';
+  }
   app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
 }
@@ -90,6 +141,7 @@ function dessiner() {
 async function charger() {
   try {
     const t = await rpc('killer_tele', { p_partie: PARTIE });
+    if (t && t.fil) numeroter(t.fil);
     const premier = t.fil[0];
     if (T && premier && dernierEv !== null && premier.a !== dernierEv && t.etat === 'en_cours') flash(premier, t.nb_survivants);
     if (T && T.etat === 'en_cours' && t.etat === 'finie') finale(t);

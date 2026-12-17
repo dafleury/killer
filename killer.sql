@@ -362,7 +362,7 @@ language sql security definer set search_path = public as $$
   select coalesce(json_agg(x order by x_id desc), '[]') from (
     select e.id x_id, case when p_avec_tueur then json_build_object('type', e.type, 'victime', v.nom, 'mission', e.mission, 'a', e.cree_a,
         'tueur', case when e.type <> 'accusation_juste' then t.nom end, 'accusateur', a.nom)
-      else json_build_object('type', e.type, 'a', e.cree_a) end x   -- pendant la partie : ni nom ni mission
+      else json_build_object('type', e.type, 'a', e.cree_a, 'mission', case when e.type = 'elimination' then e.mission end) end x   -- pendant la partie : pas de nom, seulement le gage d'une mort
     from killer_evenements e left join killer_joueurs v on v.id = e.victime_id
       left join killer_joueurs t on t.id = e.tueur_id left join killer_joueurs a on a.id = e.accusateur_id
     where e.partie_id = p_partie order by e.id desc limit 60) s
@@ -1090,7 +1090,11 @@ insert into killer_espaces (id) values ('vraie'), ('test') on conflict do nothin
 -- l'ancien code organisateur devient le mot de passe de l'espace
 update killer_espaces e set mdp = p.code_admin from killer_parties p where p.id = e.id and e.mdp is null and p.code_admin is not null;
 
-insert into killer_parties (id, ouverture, espace, nom) values ('vraie', '2099-01-01 00:00:00+00', 'vraie', 'Soirée tournoi du 19/12/2026'), ('test', null, 'test', 'Partie test') on conflict do nothing;
+-- parties de départ : seulement à la toute première installation (un espace sans aucune partie), jamais par-dessus une partie existante
+insert into killer_parties (id, ouverture, espace, nom) select 'vraie', '2099-01-01 00:00:00+00', 'vraie', 'Soirée tournoi du 19/12/2026'
+  where not exists (select 1 from killer_parties where espace = 'vraie') on conflict do nothing;
+insert into killer_parties (id, ouverture, espace, nom) select 'test', null, 'test', 'Partie test'
+  where not exists (select 1 from killer_parties where espace = 'test') on conflict do nothing;
 update killer_parties set espace = id where espace is null and id in ('vraie', 'test');
 update killer_parties set nom = case id when 'vraie' then 'Soirée tournoi du 19/12/2026' else 'Partie test' end where nom is null and id in ('vraie', 'test');
 update killer_parties set ouverture = '2099-01-01 00:00:00+00' where id = 'vraie' and ouverture = '2026-12-19 18:00:00+01';
