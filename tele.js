@@ -132,7 +132,7 @@ function dessiner() {
     const p = phrase(e);
     carton = '<div class="h">— ' + heure(e.a) + ' —</div><div class="t">' + p.t + '</div>' + (p.m ? '<div class="m">' + p.m + '</div>' : '');
     const avant = t.fil.slice(1).filter(x => x.type !== 'depart').slice(0, 4);
-    if (avant.length) carton += '<div class="avant">' + avant.map(x => { const q = phrase(x); return '<div><span>' + heure(x.a) + '</span><span>' + (q.m || q.t) + '</span></div>'; }).join('') + '</div>';
+    if (avant.length) carton += '<div class="avant">' + avant.map(x => { const q = phrase(x); return '<div><span>' + heure(x.a) + '</span><span>' + (q.m ? q.t + '. ' + q.m : q.t) + '</span></div>'; }).join('') + '</div>';
   }
   app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
