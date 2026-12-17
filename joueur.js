@@ -30,7 +30,7 @@ function ecranNoms(msg, nom, erreur, confirmer) {
     (confirmer
       ? '<h2 style="font-size:28px">Bienvenue, ' + esc(nom) + '</h2><p class="machine" style="line-height:1.45">C\'est ta première fois : retape ton code pour le confirmer, et retiens-le bien. Il te servira pour revenir, même depuis un autre téléphone.</p>' +
         '<input class="code" id="c2" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">'
-      : '<div class="lbl">Ton prénom</div><input id="prenom" maxlength="30" autocomplete="given-name" autocapitalize="words" value="' + esc(nom || '') + '" placeholder="Ex. : Marie">' +
+      : '<div class="lbl">Ton prénom</div><input id="prenom" maxlength="30" autocomplete="given-name" autocapitalize="words" value="' + esc(nom || '') + '">' +
         '<div class="lbl" style="margin-top:10px">Choisis ton code secret (4 chiffres)</div><input class="code" id="c1" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="····">' +
         '<p class="machine muted" style="font-size:13px;margin:6px 0 0">Première fois : invente 4 chiffres. Déjà venu : retape les mêmes.</p>') +
     (erreur ? '<p class="etat rouge">' + esc(erreur) + '</p>' : '') +
