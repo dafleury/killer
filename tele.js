@@ -88,7 +88,7 @@ function dessiner() {
   const t = T, k = JSON.stringify(t); if (k === cle) return; cle = k;
   const titre = '<div class="titre">KILLER</div>';
   const qr = taille => '<div class="qr">' + qrSvg(URLJ, taille) + '</div>';
-  const qrDroite = '<div class="qr" style="bottom:auto;top:34vh;right:4vw">' + qrSvg(URLJ, '36vh') + '</div>';
+  const qrDroite = '<div class="qr" style="bottom:4vh;right:4vw">' + qrSvg(URLJ, '24vh') + '</div>';
   if (t.etat === 'aucune') {
     app.innerHTML = titre + '<div class="centre-b" style="top:30vh;right:40vw"><div class="surv" style="font-size:6vh">La prochaine partie</div><div class="etaient" style="margin-top:2vh">se prépare…</div></div>' + qrDroite;
     return;
