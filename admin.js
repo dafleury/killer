@@ -89,7 +89,9 @@ async function voirPartie(id) {
     '<h3 style="margin-top:20px">Le récit</h3>' + r.fil.slice().reverse().map(e => '<p class="machine" style="font-size:14px;margin:6px 0"><span class="muted">' +
       new Date(e.a).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</span> ' + phr(e) + '</p>').join('') +
     '<h3 style="margin-top:20px">Les façons de tuer proposées</h3>' + r.joueurs.filter(j => j.missions.length).map(j => '<p class="machine" style="font-size:14px"><b>' + esc(j.nom) + '</b> : ' + j.missions.map(esc).join(' · ') + '</p>').join('') +
-    (r.archivee ? '<button class="btn rouge" id="pa-suppr" style="margin-top:24px">Supprimer cette partie</button>' : ''));
+    '<button class="btn" id="pa-export" style="margin-top:24px">Copier le récit complet</button>' +
+    (r.archivee ? '<button class="btn rouge" id="pa-suppr" style="margin-top:12px">Supprimer cette partie</button>' : ''));
+  fp.querySelector('#pa-export').onclick = () => exporterPartie(id);
   const bs = fp.querySelector('#pa-suppr');
   if (bs) bs.onclick = async () => {
     if (!await fenetre('<h3>Supprimer « ' + esc(r.nom) + ' » ?</h3><p>Participations, façons de tuer proposées, meurtres et récit seront effacés.</p>',
@@ -98,6 +100,43 @@ async function voirPartie(id) {
     if (!x || !x.ok) return toast(x ? x.err : 'Problème de connexion');
     toast('Partie supprimée'); document.querySelectorAll('.plein-cadre').forEach(e => e.remove()); voirArchives();
   };
+}
+
+// Export texte complet d'une partie, à coller ailleurs pour l'analyser
+async function exporterPartie(id) {
+  const r = await rpc('killer_admin_export', { p_partie: PARTIE, p_code: code, p_id: id }).catch(() => null);
+  if (!r) return toast('Problème de connexion'); if (!r.ok) return toast(r.err === 'code' ? 'Recolle le script SQL pour activer l\'export' : r.err);
+  const h = d => d ? new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '?';
+  const ETATS = { validee: 'validée', refusee: 'refusée par l\'organisateur', contestee: 'contestée', annulee: 'annulée', attente: 'en attente' };
+  const b = r.bilan || {}, L = [];
+  L.push('KILLER — ' + r.nom + ' — ' + dateFr(r.cree_a));
+  L.push('Lancée à ' + h(r.lance_a) + (r.ouverture && new Date(r.ouverture).getFullYear() < 2090 ? ', chasse ouverte à ' + h(r.ouverture) : '') + ', terminée à ' + h(r.fini_a));
+  if ((b.vainqueurs || []).length) L.push('Vainqueur : ' + b.vainqueurs.join(', '));
+  L.push('', 'JOUEURS (' + r.joueurs.length + ')');
+  r.joueurs.forEach(j => {
+    L.push('', '- ' + j.nom + ' : ' + (j.statut === 'vivant' ? 'survivant' : j.statut === 'parti' ? 'parti' : 'tué par ' + (j.tue_par || '?') + ' à ' + h(j.elimine_a)) +
+      ' · ' + j.kills + ' meurtre' + (j.kills > 1 ? 's' : '') + ' · ' + j.echanges + ' échange' + (j.echanges > 1 ? 's' : '') + ' de gage · accusation ' + (j.a_accuse ? 'utilisée' : 'non utilisée'));
+    if (j.gages_recus.length) L.push('  Gages reçus : ' + j.gages_recus.map(g => h(g.a) + ' ' + g.texte).join(' | '));
+    if (j.gages_echanges.length) L.push('  Gages échangés : ' + j.gages_echanges.join(' | '));
+    if (j.gage_fin) L.push('  En main à la fin : ' + j.gage_fin + (j.cible_fin ? ' (contre ' + j.cible_fin + ')' : ''));
+    if (j.gages_proposes.length) L.push('  A proposé : ' + j.gages_proposes.join(' | '));
+  });
+  L.push('', 'CHRONOLOGIE');
+  r.fil.slice().reverse().forEach(e => L.push(h(e.a) + ' ' + (e.type === 'elimination' ? e.victime + ' tué par ' + e.tueur + (e.mission ? ' — ' + e.mission : '')
+    : e.type === 'accusation_juste' ? e.accusateur + ' démasque son tueur ' + e.victime : e.type === 'accusation_fausse' ? e.victime + ' accuse à tort' + (e.tueur ? ' (son tueur : ' + e.tueur + ')' : '')
+    : e.type === 'depart' ? e.victime + ' quitte la partie' : e.type === 'retour' ? e.victime + ' revient en jeu' : e.type + ' ' + (e.victime || ''))));
+  if (r.demandes.length) {
+    L.push('', 'DÉCLARATIONS DE MEURTRE');
+    r.demandes.forEach(d => L.push(h(d.a) + ' ' + d.tueur + ' → ' + d.victime + ' : ' + (ETATS[d.etat] || d.etat) + (d.decide_a ? ' à ' + h(d.decide_a) : '') + (d.gage ? ' — ' + d.gage : '')));
+  }
+  L.push('', 'FAÇONS DE TUER DE LA PARTIE (' + r.missions.length + ')');
+  r.missions.forEach(m => L.push('- ' + m.texte + ' (' + (m.auteur || '?') + (m.utilisee ? ', utilisée' : '') + ')'));
+  const txt = L.join('\n');
+  try { await navigator.clipboard.writeText(txt); toast('Récit complet copié'); }
+  catch (e) {
+    const f = plein('<h2 style="font-size:26px">Récit complet</h2><p class="machine muted">Sélectionne tout et copie.</p><textarea style="width:100%;height:60vh;font-size:12px"></textarea>');
+    f.querySelector('textarea').value = txt;
+  }
 }
 
 async function voirBanque() {

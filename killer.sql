@@ -116,6 +116,18 @@ do $$ begin
   end if;
 end $$;
 
+-- journal des gages attribués à chaque joueur (pour l'export de fin de partie)
+create table if not exists killer_attributions (
+  id serial primary key,
+  partie_id text not null,
+  joueur_id int not null,
+  mission_id int,
+  texte text,
+  cree_a timestamptz not null default now()
+);
+alter table killer_attributions enable row level security;
+revoke all on killer_attributions from anon, authenticated;
+
 alter table killer_espaces enable row level security;
 alter table killer_profils enable row level security;
 revoke all on killer_espaces, killer_profils from anon, authenticated;
@@ -529,6 +541,7 @@ begin
       return json_build_object('ok', false, 'err', 'Seule une partie archivée peut être supprimée'); end if;
     delete from killer_demandes where partie_id = p_texte;
     delete from killer_evenements where partie_id = p_texte;
+    delete from killer_attributions where partie_id = p_texte;
     update killer_joueurs set mission_id = null, cible_id = null, elimine_par = null where partie_id = p_texte;
     update killer_parties set orga_joueur_id = null where id = p_texte;
     delete from killer_missions where partie_id = p_texte;
@@ -576,6 +589,7 @@ begin
     update killer_parties set orga_profil_id = null where espace = 'test' and id <> 'test-idees';
     delete from killer_demandes where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_evenements where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_attributions where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     update killer_joueurs set cible_id = null, elimine_par = null, mission_id = null where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_missions where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_joueurs where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
@@ -958,6 +972,7 @@ begin
       dernier_kill = null, elimine_par = null, elimine_a = null where partie_id = p_partie;
     delete from killer_demandes where partie_id = p_partie;
     delete from killer_evenements where partie_id = p_partie;
+    delete from killer_attributions where partie_id = p_partie;
     update killer_missions set active = true where partie_id = p_partie;   -- la boîte est remise à neuf
     update killer_parties set etat = 'inscription', lance_a = null, fini_a = null where id = p_partie;
 
@@ -1070,6 +1085,48 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- Chaque gage mis entre les mains d'un joueur est noté dans le journal
+create or replace function killer__trace_mission() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.mission_id is not null and (tg_op = 'INSERT' or new.mission_id is distinct from old.mission_id) then
+    insert into killer_attributions (partie_id, joueur_id, mission_id, texte)
+      values (new.partie_id, new.id, new.mission_id, (select texte from killer_missions where id = new.mission_id));
+  end if;
+  return new;
+end $$;
+drop trigger if exists killer_trace_mission on killer_joueurs;
+create trigger killer_trace_mission after insert or update of mission_id on killer_joueurs
+  for each row execute function killer__trace_mission();
+
+-- Export complet d'une partie (même règle de lecture que le récit)
+create or replace function killer_admin_export(p_partie text, p_code text, p_id text) returns json
+language plpgsql security definer set search_path = public as $$
+declare pa killer_parties;
+begin
+  if killer__admin_ok(p_partie, p_code) <> 'ok' then return json_build_object('ok', false, 'err', 'code'); end if;
+  select * into pa from killer_parties where id = p_id and espace = p_partie;
+  if not found then return json_build_object('ok', false, 'err', 'Partie introuvable'); end if;
+  if pa.etat <> 'finie' and not pa.archivee and pa.orga_profil_id is not null then
+    return json_build_object('ok', false, 'err', 'Tu joues dans cette partie : l''export sera possible une fois terminée'); end if;
+  return json_build_object('ok', true, 'nom', pa.nom, 'cree_a', pa.cree_a, 'lance_a', pa.lance_a, 'fini_a', pa.fini_a, 'ouverture', pa.ouverture,
+    'bilan', killer__bilan(pa.id),
+    'joueurs', coalesce((select json_agg(json_build_object('nom', j.nom, 'statut', j.statut, 'kills', j.kills, 'echanges', j.echanges, 'a_accuse', j.a_accuse,
+        'tue_par', (select nom from killer_joueurs where id = j.elimine_par), 'elimine_a', j.elimine_a,
+        'cible_fin', (select nom from killer_joueurs where id = j.cible_id), 'gage_fin', (select texte from killer_missions where id = j.mission_id),
+        'gages_recus', coalesce((select json_agg(json_build_object('a', a.cree_a, 'texte', a.texte) order by a.id) from killer_attributions a where a.joueur_id = j.id), '[]'),
+        'gages_echanges', coalesce((select json_agg(m.texte) from unnest(j.refus) r(mid) join killer_missions m on m.id = r.mid), '[]'),
+        'gages_proposes', coalesce((select json_agg(m.texte order by m.id) from killer_missions m where m.auteur_id = j.id), '[]'))
+        order by j.kills desc, j.nom)
+      from killer_joueurs j where j.partie_id = pa.id and j.code is not null), '[]'),
+    'fil', killer__fil(pa.id, true),
+    'demandes', coalesce((select json_agg(json_build_object('a', d.cree_a, 'decide_a', d.decide_a, 'tueur', t.nom, 'victime', v.nom, 'etat', d.etat, 'gage', m.texte) order by d.id)
+      from killer_demandes d join killer_joueurs t on t.id = d.tueur_id join killer_joueurs v on v.id = d.victime_id left join killer_missions m on m.id = d.mission_id
+      where d.partie_id = pa.id), '[]'),
+    'missions', coalesce((select json_agg(json_build_object('texte', m.texte, 'auteur', coalesce(pr.nom, case when m.origine_id is not null or m.connue_orga then 'banque' end), 'utilisee', not m.active) order by m.id)
+      from killer_missions m left join killer_profils pr on pr.id = m.auteur_profil_id where m.partie_id = pa.id), '[]'));
+end $$;
+
 -- ---------- Droits ----------
 revoke all on function killer__verif(int, text), killer__admin_ok(text, text),
   killer__sortir(int, int, text, int, text), killer__valider(int), killer__bilan(text), killer__fil(text, boolean), killer__inserer(int), killer__ouvert(text),
@@ -1082,8 +1139,9 @@ grant execute on function killer_noms(text), killer_entrer(text, text, text, boo
   killer_moi(int, text), killer_eliminer(int, text), killer_vu_refus(int, text), killer_repondre(int, text, int, boolean), killer_accuser(int, text, int),
   killer_abandonner(int, text), killer_proposer(int, text, int, text), killer_echanger(int, text), killer_tele(text),
   killer_admin(text, text), killer_admin_action(text, text, text, int, text), killer_admin_archives(text, text), killer_admin_partie(text, text, text),
-  killer_admin_profils(text, text), killer_admin_banque(text, text), killer_admin_idees(text, text)
+  killer_admin_profils(text, text), killer_admin_banque(text, text), killer_admin_idees(text, text), killer_admin_export(text, text, text)
   to anon, authenticated;
+revoke all on function killer__trace_mission() from public, anon, authenticated;
 
 -- ---------- Données de départ et reprise de la version précédente (sans rien perdre) ----------
 insert into killer_espaces (id) values ('vraie'), ('test') on conflict do nothing;
