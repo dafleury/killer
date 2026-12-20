@@ -19,6 +19,8 @@ jobs:
           curl -s "$U/rest/v1/killer_joueurs?select=*" -H "apikey: $K" -H "Authorization: Bearer $K" | head -c 300; echo
           echo "== banque (fonction présente : doit répondre « code » avec un faux mot de passe)"
           curl -s -X POST "$U/rest/v1/rpc/killer_admin_banque" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
+          echo "export:"; curl -s -X POST "$U/rest/v1/rpc/killer_admin_export" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux","p_id":"x"}'; echo
+          echo "journal ferme:"; curl -s "$U/rest/v1/killer_attributions?select=id&limit=1" -H "apikey: $K" -H "Authorization: Bearer $K"; echo
           echo "== banque gérée depuis l'admin (fonction présente : doit répondre « code »)"
           curl -s -X POST "$U/rest/v1/rpc/killer_admin_idees" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
           echo "== accueil (fonction présente)"
