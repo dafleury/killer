@@ -124,8 +124,8 @@ function dessiner() {
   if (ferme) {
     app.innerHTML = titre + '<div class="centre-b" style="top:7vh"><div class="etaient">Ils sont ' + t.total + '</div></div>' +
       '<div class="carton regles-t"><div class="h">— ' + (auSignal(t.ouverture) ? 'LA CHASSE N\'EST PAS ENCORE OUVERTE' : 'LA CHASSE OUVRE ' + (() => { const x = new Date(t.ouverture); return (x.toLocaleDateString('fr-FR', { weekday: 'long' }) + ' à ' + x.getHours() + ' h' + (x.getMinutes() ? ' ' + String(x.getMinutes()).padStart(2, '0') : '')).toUpperCase(); })()) + ' —</div>' +
-      ['Ta victime et ta façon de la tuer sont sur ton téléphone.', 'Fais-lui faire ta mission sans éveiller ses soupçons.', 'Réussi ? Déclare-le : tu hérites de sa victime.', 'Ton tueur te traque. Démasque-le… mais si tu te trompes, c\'est toi qui meurs.', 'Ne montre rien, ne dis rien. Les bavards meurent en premier.']
-        .map((l, i) => '<p' + (i === 4 ? ' class="fort"' : '') + '>— ' + l + '</p>').join('') + '</div>' + qr('15vh');
+      ['Ta victime et ta mission sont sur ton téléphone.', 'Fais-lui faire ta mission sans éveiller ses soupçons.', 'Réussi ? Glisse-lui « Tu es mort, regarde ton téléphone », puis déclare-le.', 'Mission trop dure ? Change-la : 3 fois par victime.', 'Chaque mission réussie donne une accusation. Si tu te trompes, c\'est toi qui meurs.', 'Ne montre rien, ne dis rien. Les bavards meurent en premier.']
+        .map((l, i) => '<p' + (i === 5 ? ' class="fort"' : '') + '>— ' + l + '</p>').join('') + '</div>' + qr('15vh');
     return;
   }
   if (e) {
@@ -134,10 +134,16 @@ function dessiner() {
     const avant = t.fil.slice(1).filter(x => x.type !== 'depart').slice(0, 4);
     if (avant.length) carton += '<div class="avant">' + avant.map(x => { const q = phrase(x); return '<div><span>' + heure(x.a) + '</span><span>' + (q.m ? q.t + '. ' + q.m : q.t) + '</span></div>'; }).join('') + '</div>';
   }
-  app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div></div>' +
+  // une victime tarde à confirmer : on appelle tout le monde à regarder son téléphone, sans dire qui
+  const attente = t.attente_depuis && Date.now() - new Date(t.attente_depuis).getTime() > 60e3;
+  if (attente && !tribunalVu) { tribunalVu = true; tonnerre(); } else if (!t.attente_depuis) tribunalVu = false;
+  app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div>' +
+    (n <= 4 && n > 1 ? '<div class="verrou-t">Plus d\'accusations : place aux missions</div>' : '') + '</div>' +
+    (attente ? '<div class="tribunal">☠ Quelqu\'un est attendu au tribunal…<span>Regardez vos téléphones</span></div>' : '') +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
 }
 
+let tribunalVu = false;
 async function charger() {
   try {
     const t = await rpc('killer_tele', { p_partie: PARTIE });
@@ -185,6 +191,21 @@ bSon.onclick = () => { sonActif = !sonActif; try { localStorage.setItem('killer_
 document.body.appendChild(bSon);
 
 charger(); setInterval(charger, 3000);
+
+// l'écran de la télé ne doit pas se mettre en veille pendant la soirée
+let verrouEcran = null;
+async function garderAllume() {
+  try {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible' || verrouEcran) return;
+    verrouEcran = await navigator.wakeLock.request('screen');
+    document.body.classList.add('eveille');
+    verrouEcran.addEventListener('release', () => { verrouEcran = null; document.body.classList.remove('eveille'); });
+  } catch (e) {}
+}
+garderAllume();
+document.addEventListener('visibilitychange', garderAllume);
+document.addEventListener('pointerdown', garderAllume);
+setInterval(garderAllume, 60e3);
 
 // ---------- Il n'en reste qu'un : séquence de fin (son fabriqué : choc d'épées, crépitements, accord grave) ----------
 function sonFinal() {

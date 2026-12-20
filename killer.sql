@@ -72,6 +72,8 @@ create table if not exists killer_evenements (
 alter table killer_missions add column if not exists partie_id text references killer_parties(id);
 alter table killer_missions add column if not exists auteur_id int references killer_joueurs(id) on delete cascade;
 alter table killer_joueurs add column if not exists echanges int not null default 0;
+-- accusations disponibles : gagnées en réussissant des missions
+alter table killer_joueurs add column if not exists accusations int not null default 0;
 alter table killer_joueurs add column if not exists refus int[] not null default '{}';
 alter table killer_demandes add column if not exists decide_a timestamptz;
 alter table killer_parties add column if not exists orga_joueur_id int references killer_joueurs(id) on delete set null;
@@ -125,6 +127,18 @@ create table if not exists killer_attributions (
   texte text,
   cree_a timestamptz not null default now()
 );
+alter table killer_attributions add column if not exists cause text;
+-- journal des coups de pouce de l'organisateur et autres faits utiles à l'analyse
+create table if not exists killer_journal (
+  id serial primary key,
+  partie_id text not null,
+  joueur_id int,
+  type text not null,
+  detail text,
+  cree_a timestamptz not null default now()
+);
+alter table killer_journal enable row level security;
+revoke all on killer_journal from anon, authenticated;
 alter table killer_attributions enable row level security;
 revoke all on killer_attributions from anon, authenticated;
 
@@ -261,17 +275,38 @@ language sql security definer set search_path = public as $$
                  and killer__norm(x.texte) = killer__norm(m.texte))))
 $$;
 
+-- Résultats de chaque mission (regroupées par texte) sur toutes les parties d'un espace : distribuée, échangée, réussie
+create or replace function killer__stats(p_espace text) returns table (cle text, distribuee int, echangee int, reussie int, minutes numeric)
+language sql stable security definer set search_path = public as $$
+  with parts as (select id from killer_parties where espace = p_espace and id not like '%-idees'),
+  dist as (select killer__norm(a.texte) cle, count(*)::int n from killer_attributions a where a.partie_id in (select id from parts) and a.texte is not null group by 1),
+  ech as (select killer__norm(m.texte) cle, count(*)::int n from killer_joueurs j cross join lateral unnest(j.refus) r(mid) join killer_missions m on m.id = r.mid
+          where j.partie_id in (select id from parts) group by 1),
+  reu as (select killer__norm(e.mission) cle, count(*)::int n,
+            avg(extract(epoch from e.cree_a - (select max(a.cree_a) from killer_attributions a where a.joueur_id = e.tueur_id and killer__norm(a.texte) = killer__norm(e.mission) and a.cree_a <= e.cree_a)) / 60) mn
+          from killer_evenements e where e.type = 'elimination' and e.mission is not null and e.partie_id in (select id from parts) group by 1),
+  cles as (select cle from dist union select cle from ech union select cle from reu)
+  select c.cle, greatest(coalesce(d.n, 0), coalesce(x.n, 0) + coalesce(r.n, 0)), coalesce(x.n, 0), coalesce(r.n, 0), round(r.mn, 1)
+  from cles c left join dist d on d.cle = c.cle left join ech x on x.cle = c.cle left join reu r on r.cle = c.cle
+$$;
+
 -- Pioche une mission pour p_tueur contre p_cible : jamais écrite par la cible, ni déjà refusée,
 -- de préférence une que personne d'autre n'a en main et que le tueur n'a pas écrite lui-même
 create or replace function killer__piocher(p_partie text, p_tueur int, p_cible int, p_exclure int[]) returns int
 language plpgsql security definer set search_path = public as $$
 declare r int; esp text;
 begin
-  -- 1. une mission neuve de la partie (de préférence que personne n'a en main)
-  select m.id into r from killer_missions m
+  -- 1. une mission de la partie : d'abord celles que personne n'a en main, puis jamais distribuées ce soir, puis jamais échangées,
+  --    puis les moins échangées ; à égalité, celles qui réussissent le mieux d'une soirée à l'autre (avec une part de hasard)
+  select espace into esp from killer_parties where id = p_partie;
+  with st as (select * from killer__stats(esp))
+  select m.id into r from killer_missions m left join st on st.cle = killer__norm(m.texte)
   where m.partie_id = p_partie and m.active and not killer__interdite(m.id, p_cible) and not (m.id = any(coalesce(p_exclure, '{}')))
   order by (exists (select 1 from killer_joueurs j where j.partie_id = p_partie and j.statut = 'vivant' and j.mission_id = m.id and j.id <> p_tueur)),
-    (m.auteur_id is not distinct from p_tueur), random()
+    (exists (select 1 from killer_attributions a where a.partie_id = p_partie and a.mission_id = m.id)),
+    (select count(*) from killer_joueurs j where j.partie_id = p_partie and m.id = any(j.refus)),
+    (m.auteur_id is not distinct from p_tueur),
+    coalesce((st.reussie + 1.0) / (st.distribuee + 2) - st.echangee::numeric / (st.distribuee + 2), 0.5) + random() * 0.3 desc
   limit 1;
   if r is not null then return r; end if;
   -- 2. filet de sécurité : une mission déjà utilisée dans la partie
@@ -280,7 +315,6 @@ begin
   order by random() limit 1;
   if r is not null then return r; end if;
   -- 3. dernier recours : une mission de la banque, copiée dans la partie (l'organisateur la connaît)
-  select espace into esp from killer_parties where id = p_partie;
   insert into killer_missions (texte, partie_id, connue_orga, theme, ordre, origine_id)
     select b.texte, p_partie, true, b.theme, b.ordre, b.id from killer_missions b
     where b.partie_id = esp || '-idees'
@@ -302,6 +336,7 @@ begin
   if j.cible_id is null then return; end if;
   if j.mission_id is null or killer__interdite(j.mission_id, j.cible_id) then
     nv := killer__piocher(j.partie_id, j.id, j.cible_id, j.refus || coalesce(j.mission_id, 0));
+    perform set_config('killer.cause', 'controle', true);
     if nv is not null then update killer_joueurs set mission_id = nv where id = p_joueur; end if;
   end if;
 end $$;
@@ -318,7 +353,9 @@ begin
   update killer_joueurs set statut = case when p_type = 'depart' then 'parti' else 'elimine' end,
     elimine_par = p_credit, elimine_a = now(), cible_id = null, mission_id = null where id = p_victime;
   if pred is not null then
-    update killer_joueurs set cible_id = v.cible_id, mission_id = v.mission_id where id = pred;
+    perform set_config('killer.cause', 'heritage', true);
+    -- nouvelle cible : 3 échanges de nouveau
+    update killer_joueurs set cible_id = v.cible_id, mission_id = v.mission_id, echanges = 0 where id = pred;
     perform killer__controler(pred);
   end if;
   if p_credit is not null then
@@ -353,6 +390,7 @@ begin
   update killer_missions set active = false where id = d.mission_id;   -- mission utilisée : retirée de la boîte
   select texte into mt from killer_missions where id = d.mission_id;
   perform killer__sortir(d.victime_id, d.tueur_id, 'elimination', null, mt);
+  update killer_joueurs set accusations = accusations + 1 where id = d.tueur_id;   -- une mission réussie = une accusation
   return true;
 end $$;
 
@@ -388,8 +426,9 @@ begin
   select * into j from killer_joueurs where id = p_id;
   select id, cible_id into p, c from killer_joueurs where partie_id = j.partie_id and statut = 'vivant' and cible_id is not null and id <> p_id order by random() limit 1;
   if p is null then return; end if;
+  perform set_config('killer.cause', 'arrivee', true);
   update killer_joueurs set cible_id = c, statut = 'vivant', mission_id = killer__piocher(j.partie_id, p_id, c, j.refus) where id = p_id;
-  update killer_joueurs set cible_id = p_id where id = p;
+  update killer_joueurs set cible_id = p_id, echanges = 0 where id = p;
   perform killer__controler(p);
 end $$;
 
@@ -408,6 +447,12 @@ drop function if exists killer_inscrire(text, int, text);
 create or replace function killer__ouvert(p_partie text) returns boolean
 language sql security definer set search_path = public as $$
   select coalesce((select ouverture is null or ouverture <= now() from killer_parties where id = p_partie), true)
+$$;
+
+-- Accusations fermées quand il reste 4 joueurs ou moins
+create or replace function killer__accus_closes(p_partie text) returns boolean
+language sql security definer set search_path = public as $$
+  select (select count(*) from killer_joueurs where partie_id = p_partie and statut = 'vivant' and code is not null) <= 4
 $$;
 
 -- Entrée par prénom tapé + code : inscription la première fois, reconnexion ensuite
@@ -542,6 +587,7 @@ begin
     delete from killer_demandes where partie_id = p_texte;
     delete from killer_evenements where partie_id = p_texte;
     delete from killer_attributions where partie_id = p_texte;
+    delete from killer_journal where partie_id = p_texte;
     update killer_joueurs set mission_id = null, cible_id = null, elimine_par = null where partie_id = p_texte;
     update killer_parties set orga_joueur_id = null where id = p_texte;
     delete from killer_missions where partie_id = p_texte;
@@ -590,6 +636,7 @@ begin
     delete from killer_demandes where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_evenements where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_attributions where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
+    delete from killer_journal where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     update killer_joueurs set cible_id = null, elimine_par = null, mission_id = null where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_missions where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
     delete from killer_joueurs where partie_id in (select id from killer_parties where espace = 'test' and id <> 'test-idees');
@@ -657,9 +704,10 @@ create or replace function killer_admin_idees(p_partie text, p_code text) return
 language plpgsql security definer set search_path = public as $$
 begin
   if killer__admin_ok(p_partie, p_code) <> 'ok' then return json_build_object('ok', false, 'err', 'code'); end if;
-  return json_build_object('ok', true, 'idees', coalesce((select json_agg(json_build_object('id', m.id, 'texte', m.texte, 'theme', m.theme)
+  return json_build_object('ok', true, 'idees', coalesce((select json_agg(json_build_object('id', m.id, 'texte', m.texte, 'theme', m.theme,
+        'distribuee', st.distribuee, 'echangee', st.echangee, 'reussie', st.reussie, 'minutes', st.minutes)
       order by (select min(x.ordre) from killer_missions x where x.partie_id = m.partie_id and x.theme is not distinct from m.theme), m.ordre, m.id)
-    from killer_missions m where m.partie_id = p_partie || '-idees'), '[]'));
+    from killer_missions m left join killer__stats(p_partie) st on st.cle = killer__norm(m.texte) where m.partie_id = p_partie || '-idees'), '[]'));
 end $$;
 
 create or replace function killer_admin_banque(p_partie text, p_code text) returns json
@@ -692,7 +740,7 @@ begin
     from killer_demandes d join killer_joueurs v2 on v2.id = d.victime_id
     where d.tueur_id = p_id and (d.etat in ('attente', 'contestee') or (d.etat = 'refusee' and not d.vue)) order by d.id desc limit 1;
   select nom into tueur from killer_joueurs where id = j.elimine_par;
-  r := json_build_object('ok', true, 'etat', e, 'nom', j.nom, 'statut', j.statut, 'kills', j.kills, 'a_accuse', j.a_accuse,
+  r := json_build_object('ok', true, 'etat', e, 'nom', j.nom, 'statut', j.statut, 'kills', j.kills, 'a_accuse', j.a_accuse, 'accusations', j.accusations, 'accus_closes', killer__accus_closes(j.partie_id),
     'cible', (select nom from killer_joueurs where id = j.cible_id),
     'mission', (select texte from killer_missions where id = j.mission_id),
     'contre_moi', dc, 'ma_demande', md, 'elimine_par', tueur,
@@ -772,12 +820,13 @@ begin
   if (select etat from killer_parties where id = j.partie_id) <> 'en_cours' or j.statut <> 'vivant' then
     return json_build_object('ok', false, 'err', 'Action impossible maintenant'); end if;
   if not killer__ouvert(j.partie_id) then return json_build_object('ok', false, 'err', 'La chasse n''est pas encore ouverte'); end if;
-  if j.a_accuse then return json_build_object('ok', false, 'err', 'Tu as déjà utilisé ton accusation'); end if;
+  if j.accusations < 1 then return json_build_object('ok', false, 'err', 'Réussis une mission pour gagner une accusation'); end if;
+  if killer__accus_closes(j.partie_id) then return json_build_object('ok', false, 'err', 'Il n''en reste que 4 : plus d''accusations, place aux missions'); end if;
   if exists (select 1 from killer_demandes where victime_id = p_id and etat in ('attente', 'contestee')) then
     return json_build_object('ok', false, 'err', 'Quelqu''un dit t''avoir éliminé·e : réponds d''abord'); end if;
   select * into s from killer_joueurs where id = p_suspect and partie_id = j.partie_id and code is not null;
   if not found or s.id = p_id then return json_build_object('ok', false, 'err', 'Joueur introuvable'); end if;
-  update killer_joueurs set a_accuse = true where id = p_id;
+  update killer_joueurs set a_accuse = true, accusations = accusations - 1 where id = p_id;
   -- accuser un joueur déjà éliminé (ou qui ne te vise pas) est une erreur
   if s.statut = 'vivant' and s.cible_id = p_id then
     select texte into mt from killer_missions where id = s.mission_id;
@@ -828,6 +877,7 @@ begin
     return json_build_object('ok', false, 'err', 'Une élimination est en attente'); end if;
   nv := killer__piocher(j.partie_id, p_id, j.cible_id, j.refus || coalesce(j.mission_id, 0));
   if nv is null then return json_build_object('ok', false, 'err', 'Aucune autre mission disponible'); end if;
+  perform set_config('killer.cause', 'echange', true);
   update killer_joueurs set mission_id = nv, echanges = echanges + 1, refus = refus || coalesce(j.mission_id, 0) where id = p_id;
   return json_build_object('ok', true, 'restants', 2 - j.echanges);
 end $$;
@@ -868,6 +918,8 @@ begin
     -- les noms ne sont montrés qu'avant le lancement (liste des inscrits) et à la fin
     'inscrits', case when e <> 'en_cours' then coalesce((select json_agg(nom order by nom) from killer_joueurs where partie_id = p_partie and code is not null and statut <> 'parti'), '[]') end,
     'nb_missions', (select count(*) from killer_missions where partie_id = p_partie and active),
+    -- une victime doit confirmer depuis… (sans dire qui)
+    'attente_depuis', (select min(cree_a) from killer_demandes where partie_id = p_partie and etat = 'attente'),
     'fil', killer__fil(p_partie, e = 'finie'),
     'bilan', case when e = 'finie' then killer__bilan(p_partie) end);
 end $$;
@@ -936,9 +988,10 @@ begin
     if (select count(*) from killer_missions where partie_id = p_partie and active) < 2 then
       return json_build_object('ok', false, 'err', 'Pas assez de missions dans la boîte'); end if;
     for i in 1..n loop
-      update killer_joueurs set cible_id = ids[(i % n) + 1], mission_id = null, echanges = 0, refus = '{}',
+      update killer_joueurs set cible_id = ids[(i % n) + 1], mission_id = null, echanges = 0, refus = '{}', accusations = 0,
         kills = 0, a_accuse = false, dernier_kill = null, elimine_par = null, elimine_a = null where id = ids[i];
     end loop;
+    perform set_config('killer.cause', 'lancement', true);
     for i in 1..n loop
       update killer_joueurs set mission_id = killer__piocher(p_partie, ids[i], ids[(i % n) + 1], '{}') where id = ids[i];
     end loop;
@@ -968,11 +1021,12 @@ begin
   elsif p_action = 'reinitialiser' then
     -- ceux qui avaient renoncé avant le lancement restent dehors
     update killer_joueurs set statut = 'vivant' where partie_id = p_partie and (statut = 'elimine' or (statut = 'parti' and elimine_a is not null));
-    update killer_joueurs set cible_id = null, mission_id = null, kills = 0, a_accuse = false, echanges = 0, refus = '{}',
+    update killer_joueurs set cible_id = null, mission_id = null, kills = 0, a_accuse = false, echanges = 0, refus = '{}', accusations = 0,
       dernier_kill = null, elimine_par = null, elimine_a = null where partie_id = p_partie;
     delete from killer_demandes where partie_id = p_partie;
     delete from killer_evenements where partie_id = p_partie;
     delete from killer_attributions where partie_id = p_partie;
+    delete from killer_journal where partie_id = p_partie;
     update killer_missions set active = true where partie_id = p_partie;   -- la boîte est remise à neuf
     update killer_parties set etat = 'inscription', lance_a = null, fini_a = null where id = p_partie;
 
@@ -1015,10 +1069,14 @@ begin
     end;
   elsif p_action = 'rendre_echange' then
     update killer_joueurs set echanges = greatest(0, echanges - 1) where id = p_id and partie_id = p_partie;
+    insert into killer_journal (partie_id, joueur_id, type) values (p_partie, p_id, 'echange_rendu');
   elsif p_action = 'rendre_accusation' then
-    update killer_joueurs set a_accuse = false where id = p_id and partie_id = p_partie;
+    update killer_joueurs set accusations = accusations + 1 where id = p_id and partie_id = p_partie;
+    insert into killer_journal (partie_id, joueur_id, type) values (p_partie, p_id, 'accusation_rendue');
   elsif p_action = 'nouvelle_mission' then
     -- mission changée sans compter comme un échange (sans effet si le joueur n'est plus en jeu)
+    perform set_config('killer.cause', 'admin', true);
+    insert into killer_journal (partie_id, joueur_id, type, detail) select p_partie, p_id, 'nouvelle_mission', (select texte from killer_missions m join killer_joueurs j on j.mission_id = m.id where j.id = p_id);
     update killer_joueurs j set mission_id = coalesce(killer__piocher(p_partie, j.id, j.cible_id, j.refus || coalesce(j.mission_id, 0)), j.mission_id),
       refus = j.refus || coalesce(j.mission_id, 0)
       where j.id = p_id and j.partie_id = p_partie and j.statut = 'vivant' and j.cible_id is not null;
@@ -1090,8 +1148,9 @@ create or replace function killer__trace_mission() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if new.mission_id is not null and (tg_op = 'INSERT' or new.mission_id is distinct from old.mission_id) then
-    insert into killer_attributions (partie_id, joueur_id, mission_id, texte)
-      values (new.partie_id, new.id, new.mission_id, (select texte from killer_missions where id = new.mission_id));
+    insert into killer_attributions (partie_id, joueur_id, mission_id, texte, cause)
+      values (new.partie_id, new.id, new.mission_id, (select texte from killer_missions where id = new.mission_id),
+        coalesce(nullif(current_setting('killer.cause', true), ''), 'autre'));
   end if;
   return new;
 end $$;
@@ -1114,7 +1173,9 @@ begin
     'joueurs', coalesce((select json_agg(json_build_object('nom', j.nom, 'statut', j.statut, 'kills', j.kills, 'echanges', j.echanges, 'a_accuse', j.a_accuse,
         'tue_par', (select nom from killer_joueurs where id = j.elimine_par), 'elimine_a', j.elimine_a,
         'cible_fin', (select nom from killer_joueurs where id = j.cible_id), 'gage_fin', (select texte from killer_missions where id = j.mission_id),
-        'gages_recus', coalesce((select json_agg(json_build_object('a', a.cree_a, 'texte', a.texte) order by a.id) from killer_attributions a where a.joueur_id = j.id), '[]'),
+        'gages_recus', coalesce((select json_agg(json_build_object('a', a.cree_a, 'texte', a.texte, 'cause', a.cause) order by a.id) from killer_attributions a where a.joueur_id = j.id), '[]'),
+        'coups_de_pouce', coalesce((select json_agg(json_build_object('a', x.cree_a, 'type', x.type, 'detail', x.detail) order by x.id) from killer_journal x where x.joueur_id = j.id), '[]'),
+        'accusations_restantes', j.accusations,
         'gages_echanges', coalesce((select json_agg(m.texte) from unnest(j.refus) r(mid) join killer_missions m on m.id = r.mid), '[]'),
         'gages_proposes', coalesce((select json_agg(m.texte order by m.id) from killer_missions m where m.auteur_id = j.id), '[]'))
         order by j.kills desc, j.nom)
@@ -1142,6 +1203,9 @@ grant execute on function killer_noms(text), killer_entrer(text, text, text, boo
   killer_admin_profils(text, text), killer_admin_banque(text, text), killer_admin_idees(text, text), killer_admin_export(text, text, text)
   to anon, authenticated;
 revoke all on function killer__trace_mission() from public, anon, authenticated;
+revoke all on function killer__accus_closes(text) from public, anon, authenticated;
+drop function if exists killer__note(text, text);
+revoke all on function killer__stats(text) from public, anon, authenticated;
 
 -- ---------- Données de départ et reprise de la version précédente (sans rien perdre) ----------
 insert into killer_espaces (id) values ('vraie'), ('test') on conflict do nothing;

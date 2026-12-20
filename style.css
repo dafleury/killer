@@ -102,3 +102,5 @@ body.joueur .carte .ma-mission{border-bottom-color:#a5875a}
 body.joueur .carte details summary{color:var(--encre)} body.joueur .carte details li{color:var(--encre2)}
 body.joueur .carte .etat{background:rgba(142,22,18,.12);color:var(--encre)}
 body.joueur details.regles{position:relative;z-index:1;padding-bottom:120px}
+
+.echange-btn{display:block;margin:14px auto 0;font-size:13px;opacity:.85}

@@ -4,7 +4,7 @@
 <title>Killer · écran</title>
 <link rel="icon" type="image/svg+xml" href="icone.svg">
 <link rel="apple-touch-icon" href="icone-180.png">
-<link rel="stylesheet" href="style.css?v=2612201450">
+<link rel="stylesheet" href="style.css?v=2612201527">
 <style>
 html,body{height:100%;overflow:hidden}
 body{background:linear-gradient(#1a2231,#121825 50%,#0c1018)}
@@ -72,6 +72,11 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 .corbeau .a1{animation:ailes .5s steps(1) infinite}.corbeau .a2{animation:ailes .5s steps(1) infinite reverse;opacity:0}
 @keyframes ailes{0%{opacity:1}50%{opacity:0}}
 @keyframes vol{from{transform:translate(0,0)}25%{transform:translate(-30vw,-2vh)}50%{transform:translate(-60vw,1.5vh)}75%{transform:translate(-90vw,-1vh)}to{transform:translate(-125vw,0)}}
+.tribunal{position:absolute;left:50%;transform:translateX(-50%);top:3vh;z-index:5;background:rgba(10,8,8,.82);border:2px solid #8a1a12;color:#e9dcc0;font-family:Fell,serif;font-size:4.2vh;padding:1.6vh 4vh;text-align:center;animation:pouls 2.4s ease-in-out infinite}
+.tribunal span{display:block;font-family:Elite,monospace;font-size:2.4vh;color:#c9493a;letter-spacing:.2em;text-transform:uppercase;margin-top:.6vh}
+@keyframes pouls{0%,100%{box-shadow:0 0 0 rgba(138,26,18,0)}50%{box-shadow:0 0 4vh rgba(138,26,18,.7)}}
+.verrou-t{margin-top:1.2vh;font-family:Elite,monospace;font-size:2.2vh;letter-spacing:.15em;text-transform:uppercase;color:#c9493a}
+body.eveille::after{content:'';position:fixed;left:1.2vh;bottom:1.2vh;width:.9vh;height:.9vh;border-radius:50%;background:#6f8f5a;opacity:.5;z-index:9}
 </style>
 </head><body>
 <div class="decor"><div class="lune"></div><div class="nuage"></div><div class="nuage passe"></div>
@@ -82,6 +87,6 @@ body.mode-test::after{content:"MODE TEST";position:fixed;top:1vh;left:50%;transf
 <div id="app"></div>
 <button class="plein" onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">plein écran</button>
 <script src="qrcode.js"></script>
-<script src="commun.js?v=2612201450"></script>
-<script src="tele.js?v=2612201450"></script>
+<script src="commun.js?v=2612201527"></script>
+<script src="tele.js?v=2612201527"></script>
 </body></html>

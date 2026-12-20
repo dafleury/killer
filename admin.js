@@ -115,10 +115,13 @@ async function exporterPartie(id) {
   L.push('', 'JOUEURS (' + r.joueurs.length + ')');
   r.joueurs.forEach(j => {
     L.push('', '- ' + j.nom + ' : ' + (j.statut === 'vivant' ? 'survivant' : j.statut === 'parti' ? 'parti' : 'tué par ' + (j.tue_par || '?') + ' à ' + h(j.elimine_a)) +
-      ' · ' + j.kills + ' meurtre' + (j.kills > 1 ? 's' : '') + ' · ' + j.echanges + ' échange' + (j.echanges > 1 ? 's' : '') + ' de gage · accusation ' + (j.a_accuse ? 'utilisée' : 'non utilisée'));
-    if (j.gages_recus.length) L.push('  Gages reçus : ' + j.gages_recus.map(g => h(g.a) + ' ' + g.texte).join(' | '));
-    if (j.gages_echanges.length) L.push('  Gages échangés : ' + j.gages_echanges.join(' | '));
-    if (j.gage_fin) L.push('  En main à la fin : ' + j.gage_fin + (j.cible_fin ? ' (contre ' + j.cible_fin + ')' : ''));
+      ' · ' + j.kills + ' meurtre' + (j.kills > 1 ? 's' : '') + ' · ' + j.echanges + ' échange' + (j.echanges > 1 ? 's' : '') + ' de mission · accusation ' + (j.a_accuse ? 'utilisée' : 'non utilisée'));
+    const CAUSES = { lancement: 'au lancement', heritage: 'héritée de sa victime', echange: 'après un échange', admin: 'donnée par l\'organisateur', controle: 'remplacée (écrite par sa cible)', arrivee: 'à son arrivée' };
+    if (j.gages_recus.length) L.push('  Missions reçues : ' + j.gages_recus.map(g => h(g.a) + ' ' + g.texte + (CAUSES[g.cause] ? ' (' + CAUSES[g.cause] + ')' : '')).join(' | '));
+    if (j.gages_echanges.length) L.push('  Missions refusées : ' + j.gages_echanges.join(' | '));
+    const POUCE = { echange_rendu: 'échange rendu', accusation_rendue: 'accusation donnée', nouvelle_mission: 'nouvelle mission' };
+    if ((j.coups_de_pouce || []).length) L.push('  Coups de pouce de l\'organisateur : ' + j.coups_de_pouce.map(c => h(c.a) + ' ' + (POUCE[c.type] || c.type) + (c.detail ? ' (avait : ' + c.detail + ')' : '')).join(' | '));
+    if (j.gage_fin) L.push('  Mission en main à la fin : ' + j.gage_fin + (j.cible_fin ? ' (contre ' + j.cible_fin + ')' : ''));
     if (j.gages_proposes.length) L.push('  A proposé : ' + j.gages_proposes.join(' | '));
   });
   L.push('', 'CHRONOLOGIE');
@@ -129,7 +132,7 @@ async function exporterPartie(id) {
     L.push('', 'DÉCLARATIONS DE MEURTRE');
     r.demandes.forEach(d => L.push(h(d.a) + ' ' + d.tueur + ' → ' + d.victime + ' : ' + (ETATS[d.etat] || d.etat) + (d.decide_a ? ' à ' + h(d.decide_a) : '') + (d.gage ? ' — ' + d.gage : '')));
   }
-  L.push('', 'FAÇONS DE TUER DE LA PARTIE (' + r.missions.length + ')');
+  L.push('', 'MISSIONS DE LA PARTIE (' + r.missions.length + ')');
   r.missions.forEach(m => L.push('- ' + m.texte + ' (' + (m.auteur || '?') + (m.utilisee ? ', utilisée' : '') + ')'));
   const txt = L.join('\n');
   try { await navigator.clipboard.writeText(txt); toast('Récit complet copié'); }
@@ -186,14 +189,14 @@ async function voirIdees() {
   const dessinerB = () => {
     const groupes = {}; idees.forEach(m => { const g = m.theme || SANS_THEME; (groupes[g] = groupes[g] || []).push(m); });
     const themes = Object.keys(groupes).filter(t => t !== SANS_THEME);
-    zoneB.innerHTML = '<h2 style="font-size:30px">Banque de façons de tuer</h2><p class="machine muted">' + idees.length + ' façons de tuer · ' + themes.length + ' thèmes</p>' +
-      '<div class="carte"><textarea id="bi-t" rows="2" maxlength="200" placeholder="Nouvelle façon de tuer"></textarea>' +
+    zoneB.innerHTML = '<h2 style="font-size:30px">Banque de missions</h2><p class="machine muted">' + idees.length + ' missions · ' + themes.length + ' thèmes · les chiffres cumulent toutes les soirées</p>' +
+      '<div class="carte"><textarea id="bi-t" rows="2" maxlength="200" placeholder="Nouvelle mission"></textarea>' +
       '<input id="bi-th" list="bi-themes" maxlength="60" placeholder="Thème"><datalist id="bi-themes">' + themes.map(t => '<option value="' + esc(t) + '">').join('') + '</datalist>' +
       '<button class="btn petit plein" id="bi-ok">Ajouter</button></div>' +
       Object.keys(groupes).map(g => '<div class="bq bq-theme"><span>' + esc(g) + ' · ' + groupes[g].length + '</span></div>' + groupes[g].map(m =>
-        '<div class="ma-mission" data-l="' + m.id + '"><span>' + esc(m.texte) + '</span><button class="btn petit discret" data-mod="' + m.id + '">modifier</button><button class="btn petit discret" data-sup="' + m.id + '">✕</button></div>').join('')).join('') +
+        '<div class="ma-mission" data-l="' + m.id + '"><span>' + (m.echangee >= 2 && !m.reussie ? '⚠ ' : '') + esc(m.texte) + (m.distribuee ? '<br><small class="muted">distribuée ' + m.distribuee + ' · échangée ' + m.echangee + ' · réussie ' + m.reussie + (m.minutes ? ' · ' + Math.round(m.minutes) + ' min en moyenne' : '') + '</small>' : '') + '</span><button class="btn petit discret" data-mod="' + m.id + '">modifier</button><button class="btn petit discret" data-sup="' + m.id + '">✕</button></div>').join('')).join('') +
       '<details class="carte" style="margin-top:18px"><summary>Importer une liste</summary>' +
-      '<p class="machine muted" style="font-size:13px">Une ligne qui finit par « : » est un thème, les suivantes sont ses façons de tuer.</p>' +
+      '<p class="machine muted" style="font-size:13px">Une ligne qui finit par « : » est un thème, les suivantes sont ses missions.</p>' +
       '<textarea id="bi-imp" rows="10" placeholder="Soirée jeux :&#10;Faire lancer tes dés par ta victime"></textarea><p class="machine" id="bi-apercu"></p>' +
       '<button class="btn petit plein" id="bi-aj">Ajouter à la banque</button><button class="btn petit discret" id="bi-rem">Remplacer toute la banque</button></details>' +
       '<button class="btn petit" id="bi-exp">Copier toute la banque</button>';
@@ -335,8 +338,13 @@ function dessiner() {
     (e !== 'inscription' ? '<button class="btn petit discret" data-a="reinitialiser">Rejouer avec les mêmes joueurs</button>' : '') +
     (e === 'finie' ? '<button class="btn rouge" data-a="archiver">Archiver la partie</button><button class="btn petit discret" data-a="creer">Archiver et créer une nouvelle partie</button>' : '') + '</div>');
 
+  // une victime ne répond pas depuis 10 minutes : alerte (une fois par déclaration)
+  A.demandes.filter(d => d.etat === 'attente' && d.minutes >= 10 && !alertes.has(d.id)).forEach(d => {
+    alertes.add(d.id); bip(); try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch (e) {}
+    toast(d.victime + ' ne répond pas depuis 10 minutes');
+  });
   zone('z-dem', A.demandes.length ? '<div class="carte"><h3>À arbitrer</h3>' + A.demandes.map(d =>
-    '<div class="demande"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
+    '<div class="demande' + (d.etat === 'attente' && d.minutes >= 10 ? ' alerte' : '') + '"><b>' + esc(d.tueur) + '</b> dit avoir éliminé <b>' + esc(d.victime) + '</b><br><span class="muted">Mission : ' + esc(d.mission) + '</span><br>' +
     (d.etat === 'contestee' ? esc(d.victime) + ' conteste.' : d.minutes < 1 ? 'Attend la réponse de ' + esc(d.victime) + '.' : 'Pas de réponse depuis ' + d.minutes + ' min.') +
     '<div><button class="btn petit plein" data-a="arbitrer_ok" data-id="' + d.id + '">Valider</button><button class="btn petit" data-a="arbitrer_non" data-id="' + d.id + '">Refuser</button></div></div>').join('') + '</div>' : '');
 
@@ -412,7 +420,7 @@ async function menuJoueur(j) {
     bt.push({ t: 'Remettre en jeu (s\'il n\'y est plus)', v: 'remettre_jeu' });
     bt.push({ t: 'Rendre un échange de mission', v: 'rendre_echange' });
     bt.push({ t: 'Lui donner une autre mission', v: 'nouvelle_mission' });
-    bt.push({ t: 'Lui rendre son accusation', v: 'rendre_accusation' });
+    bt.push({ t: 'Lui donner une accusation', v: 'rendre_accusation' });
     bt.push({ t: 'Débloquer (annuler une déclaration en attente)', v: 'debloquer' });
   }
   if (e === 'inscription') bt.push({ t: 'Supprimer', v: 'supprimer', cls: 'rouge' });
@@ -436,3 +444,13 @@ async function menuJoueur(j) {
 { const v = $('#vers-joueur'); if (v) v.href = lien('index.html'); }   // retour à la page joueur (mode test conservé)
 if (code) charger(); else ecranCode();
 setInterval(() => { if (!document.hidden) charger(); }, 4000);
+const alertes = new Set();
+let ACa = null;
+function bip() {
+  try {
+    ACa = ACa || new (window.AudioContext || window.webkitAudioContext)(); if (ACa.state === 'suspended') ACa.resume();
+    const o = ACa.createOscillator(), g = ACa.createGain(), n = ACa.currentTime; o.frequency.value = 880; o.connect(g); g.connect(ACa.destination);
+    g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(0.4, n + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.6); o.start(n); o.stop(n + 0.65);
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', () => { try { ACa = ACa || new (window.AudioContext || window.webkitAudioContext)(); ACa.resume(); } catch (e) {} }, { once: true });

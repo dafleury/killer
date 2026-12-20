@@ -182,13 +182,15 @@ function dessiner() {
       '<div class="carte mission-carte">' + (montre
         ? '<div class="lbl">Ta victime</div><div class="cible">' + esc(r.cible) + '</div><div class="lbl" style="margin-top:12px">La façon de la tuer</div><div class="mission">' + esc(r.mission) + '</div>' +
           '<div class="lbl" style="margin-top:12px;opacity:.6">relâche pour cacher</div>'
-        : '<div class="lbl">Ta victime</div><button class="tenir" id="tenir">Appuie pour découvrir ta mission</button>') + '</div>' +
-      (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="mini" id="echange" style="margin-top:-4px">Changer de façon de tuer (' + r.echanges_restants + ' restant' + (r.echanges_restants > 1 ? 's' : '') + ')</button>' : '') +
+        : '<div class="lbl">Ta victime</div><button class="tenir" id="tenir">Appuie pour découvrir ta mission</button>') +
+        (r.echanges_restants > 0 && !(md && md.etat !== 'refusee') ? '<button class="btn petit echange-btn" id="echange">Trop dur ? Changer de mission (' + r.echanges_restants + ')</button>' : '') + '</div>' +
       (md && md.etat === 'attente' ? '<p class="etat">En attente : ' + esc(md.victime) + ' doit confirmer sur son téléphone.</p>' : '') +
       (md && md.etat === 'contestee' ? '<p class="etat">' + esc(md.victime) + ' conteste. L\'organisateur va trancher.</p>' : '') +
       (md && md.etat === 'refusee' ? '<div class="etat rouge">L\'organisateur a refusé ton élimination de ' + esc(md.victime) + '. Ta victime ne change pas.<br><button class="btn petit" id="vu">Compris</button></div>' : '') +
       '<button class="btn rouge" id="tue" ' + (bloque || (md && md.etat !== 'refusee') ? 'disabled' : '') + '>J\'ai tué ma victime</button>' +
-      (r.a_accuse ? '<p class="machine muted centre">Tu as déjà utilisé ton accusation.</p>' : '<button class="btn" id="accuse" ' + (bloque ? 'disabled' : '') + '>Accuser mon tueur</button>') +
+      (r.accus_closes ? '<p class="machine muted centre">Il n\'en reste que 4 : plus d\'accusations, place aux missions.</p>'
+        : r.accusations > 0 ? '<button class="btn" id="accuse" ' + (bloque ? 'disabled' : '') + '>Accuser mon tueur' + (r.accusations > 1 ? ' (' + r.accusations + ')' : '') + '</button>'
+        : '<p class="machine muted centre">Réussis une mission pour gagner une accusation.</p>') +
       (!r.ouvert && r.ouverture ? '<div class="verrou">' + (auSignal(r.ouverture) ? 'La chasse ouvrira pendant la soirée, au signal de l\'organisateur.' : 'La chasse ouvre ' + esc(FMT(r.ouverture)) + '.') + '<br>D\'ici là, prépare-toi… discrètement.</div>' : '') +
       victimes + '<button class="mini" id="abandon">Abandonner la partie</button>';
   }
@@ -210,7 +212,18 @@ function dessiner() {
   if (b('fini-modif')) b('fini-modif').onclick = () => { ecrire(cleVu('fini'), String(moi.id)); editionMissions = false; cleRendu = ''; dessiner(); };
   if (b('ajout-mission')) b('ajout-mission').onclick = async () => {
     const t = b('nv-mission').value.trim(); if (!t) return;
-    try { const x = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: t }); if (!x.ok) toast(x.err); else toast('Ajoutée'); } catch (e) { toast('Problème de connexion'); }
+    let liste = [t];
+    const morceaux = decouper(t), place = 3 - (D.mes_missions || []).length;
+    if (morceaux.length > 1 && place > 1) {
+      const n = Math.min(morceaux.length, place);
+      const ok = await fenetre('<h3>On dirait plusieurs idées</h3><p>Les séparer en ' + n + ' propositions ?</p>' + morceaux.slice(0, n).map(x => '<p class="machine" style="font-size:14px">— ' + esc(x) + '</p>').join(''),
+        [{ t: 'Séparer', v: true, cls: 'plein' }, { t: 'Garder tel quel', v: false, cls: 'discret' }]);
+      if (ok) liste = morceaux.slice(0, n);
+    }
+    try {
+      for (const x of liste) { const r = await rpc('killer_proposer', { p_id: moi.id, p_code: moi.code, p_mission: null, p_texte: x }); if (!r.ok) { toast(r.err); break; } }
+      toast(liste.length > 1 ? liste.length + ' propositions ajoutées' : 'Ajoutée');
+    } catch (e) { toast('Problème de connexion'); }
     rafraichir();
   };
   app.querySelectorAll('[data-modif]').forEach(x => x.onclick = () => modifierMission(+x.dataset.modif));
@@ -255,12 +268,17 @@ async function modifierMission(id) {
   rafraichir();
 }
 
+// « 1. … 2. … 3. … », retours à la ligne ou points-virgules : plusieurs idées dans une seule case
+function decouper(t) {
+  let l = t.split(/\n+|;|\s(?=\d\s*[.)-]\s*)/).map(x => x.replace(/^\s*\d\s*[.)-]\s*/, '').trim()).filter(x => x.length > 2);
+  return l.length > 1 ? l : [t];
+}
 async function echanger() {
   const n = D.echanges_restants;
-  const ok = await fenetre('<h3>Changer de façon de tuer ?</h3><p>Tu en tires une autre au hasard. Il te restera ' + (n - 1) + ' échange' + (n - 1 > 1 ? 's' : '') + ' pour toute la partie.</p>',
+  const ok = await fenetre('<h3>Changer de mission ?</h3><p>Tu en tires une autre au hasard. Il te restera ' + (n - 1) + ' échange' + (n - 1 > 1 ? 's' : '') + ' pour cette victime.</p>',
     [{ t: 'Échanger', v: true, cls: 'plein' }, { t: 'Annuler', v: false, cls: 'discret' }]);
   if (!ok) return;
-  try { const r = await rpc('killer_echanger', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); else toast('Nouvelle façon de tuer : garde le doigt appuyé pour la voir'); } catch (e) { toast('Problème de connexion'); }
+  try { const r = await rpc('killer_echanger', { p_id: moi.id, p_code: moi.code }); if (!r.ok) toast(r.err); else toast('Nouvelle mission : garde le doigt appuyé pour la voir'); } catch (e) { toast('Problème de connexion'); }
   rafraichir();
 }
 
