@@ -28,9 +28,9 @@ jobs:
             PUB=$(node -e "console.log(require('/tmp/cles.json').publicKey)")
             PRIV=$(node -e "console.log(require('/tmp/cles.json').privateKey)")
             echo "::add-mask::$PRIV"
-            supabase secrets set --project-ref "$PROJET" KILLER_VAPID_PUBLIC="$PUB" KILLER_VAPID_PRIVATE="$PRIV" > /dev/null
+            supabase secrets set --yes --project-ref "$PROJET" KILLER_VAPID_PUBLIC="$PUB" KILLER_VAPID_PRIVATE="$PRIV" > /dev/null
             rm -f /tmp/cles.json
             echo "Clés créées"
           fi
       - name: Installer la fonction
-        run: supabase functions deploy killer-push --project-ref "$PROJET" --no-verify-jwt
+        run: supabase functions deploy killer-push --yes --project-ref "$PROJET" --no-verify-jwt
