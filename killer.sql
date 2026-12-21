@@ -1259,5 +1259,124 @@ insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('vr
 insert into killer_parties (id, espace, nom, etat, archivee, cree_a) values ('test-idees', 'test', 'Banque', 'finie', true, '2026-01-01 00:00:00+00') on conflict do nothing;
 update killer_parties set nom = 'Banque' where id in ('vraie-idees', 'test-idees');
 
+-- ---------- Notifications sur le téléphone ----------
+-- Les événements remplissent une file ; la fonction « killer-push » (Supabase) la vide et envoie les notifications.
+-- La fonction ne fait confiance à rien de ce qu'on lui envoie : elle relit la file elle-même.
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net indisponible'; end $$;
+create table if not exists killer_abos (
+  endpoint text primary key,
+  joueur_id int not null references killer_joueurs(id) on delete cascade,
+  abonnement jsonb not null,
+  cree_a timestamptz not null default now()
+);
+create table if not exists killer_notifs (
+  id serial primary key,
+  joueur_id int not null references killer_joueurs(id) on delete cascade,
+  titre text not null,
+  corps text not null,
+  cree_a timestamptz not null default now(),
+  envoye_a timestamptz
+);
+alter table killer_abos enable row level security;
+alter table killer_notifs enable row level security;
+revoke all on killer_abos, killer_notifs from anon, authenticated;
+
+create or replace function killer_abonner(p_id int, p_code text, p_abo json) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if killer__verif(p_id, p_code) <> 'ok' then return json_build_object('ok', false); end if;
+  if p_abo is null or (p_abo->>'endpoint') is null then return json_build_object('ok', false); end if;
+  insert into killer_abos (endpoint, joueur_id, abonnement) values (p_abo->>'endpoint', p_id, p_abo::jsonb)
+    on conflict (endpoint) do update set joueur_id = excluded.joueur_id, abonnement = excluded.abonnement, cree_a = now();
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function killer__notif(p_joueur int, p_titre text, p_corps text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from killer_abos where joueur_id = p_joueur) then
+    insert into killer_notifs (joueur_id, titre, corps) values (p_joueur, p_titre, p_corps);
+  end if;
+end $$;
+
+-- ce qui mérite de faire vibrer un téléphone
+create or replace function killer__notif_joueur() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare etat_p text;
+begin
+  if old.cible_id is not null and new.cible_id is null and new.statut = 'vivant' then return new; end if;
+  select etat into etat_p from killer_parties where id = new.partie_id;
+  if etat_p is distinct from 'en_cours' then return new; end if;
+  if new.statut <> 'vivant' and old.statut = 'vivant' then
+    perform killer__notif(new.id, 'Tu es éliminé', 'Ta partie s''arrête là. Ouvre l''appli pour voir qui t''a eu.');
+  elsif new.statut = 'vivant' and new.cible_id is not null and new.cible_id is distinct from old.cible_id then
+    if old.cible_id is null then
+      perform killer__notif(new.id, 'La partie commence', 'Ta cible et ta mission t''attendent dans l''appli.');
+    elsif (select elimine_par from killer_joueurs where id = old.cible_id) = new.id then
+      perform killer__notif(new.id, 'Mission réussie', 'Bravo ! Une nouvelle cible t''attend.');
+    else
+      perform killer__notif(new.id, 'Nouvelle cible', 'Ta cible a changé : ouvre l''appli.');
+    end if;
+  elsif new.statut = 'vivant' and new.mission_id is distinct from old.mission_id and old.mission_id is not null and new.cible_id = old.cible_id
+        and coalesce(current_setting('killer.cause', true), '') = 'admin' then
+    perform killer__notif(new.id, 'Nouvelle mission', 'L''organisateur t''a donné une autre mission.');
+  end if;
+  return new;
+end $$;
+drop trigger if exists killer_notif_joueur on killer_joueurs;
+create trigger killer_notif_joueur after update of statut, cible_id, mission_id on killer_joueurs
+  for each row execute function killer__notif_joueur();
+
+create or replace function killer__notif_demande() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' and new.etat = 'attente' then
+    perform killer__notif(new.victime_id, 'On dit t''avoir eu !', 'Quelqu''un affirme t''avoir éliminé. Ouvre l''appli pour confirmer ou contester.');
+  elsif tg_op = 'UPDATE' and new.etat in ('refusee', 'contestee') and old.etat = 'attente' then
+    perform killer__notif(new.tueur_id, 'Ta victime conteste', 'Elle dit que la mission n''est pas accomplie. Ouvre l''appli.');
+  end if;
+  return new;
+end $$;
+drop trigger if exists killer_notif_demande on killer_demandes;
+create trigger killer_notif_demande after insert or update of etat on killer_demandes
+  for each row execute function killer__notif_demande();
+
+create or replace function killer__notif_partie() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare j record;
+begin
+  if new.etat = 'en_cours' and old.etat is distinct from 'en_cours' then
+    for j in select id from killer_joueurs where partie_id = new.id and statut = 'vivant' and cible_id is not null loop
+      perform killer__notif(j.id, case when old.etat = 'inscription' then 'La partie commence' else 'La partie reprend' end, 'Ta cible et ta mission t''attendent dans l''appli.');
+    end loop;
+  elsif new.etat = 'finie' and old.etat = 'en_cours' then
+    for j in select id from killer_joueurs where partie_id = new.id and code is not null loop
+      perform killer__notif(j.id, 'Partie terminée', 'Regarde la télé : le grand gagnant est connu.');
+    end loop;
+  end if;
+  return new;
+end $$;
+drop trigger if exists killer_notif_partie on killer_parties;
+create trigger killer_notif_partie after update of etat on killer_parties
+  for each row execute function killer__notif_partie();
+
+-- dès qu'une notification entre dans la file, on réveille la fonction d'envoi (sans jamais bloquer le jeu)
+create or replace function killer__notif_envoyer() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  begin
+    perform net.http_post(url := 'https://uulxfdsyxdkrjntndpql.supabase.co/functions/v1/killer-push',
+      body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb);
+  exception when others then null;
+  end;
+  return null;
+end $$;
+drop trigger if exists killer_notif_envoyer on killer_notifs;
+create trigger killer_notif_envoyer after insert on killer_notifs
+  for each statement execute function killer__notif_envoyer();
+
+revoke all on function killer__notif(int, text, text), killer__notif_joueur(), killer__notif_partie(), killer__notif_demande(), killer__notif_envoyer() from public, anon, authenticated;
+grant execute on function killer_abonner(int, text, json) to anon, authenticated;
+
 -- ---------- Mot de passe organisateur : remplace CHANGE_MOI (au moins 4 caractères) — seulement à la toute première installation ----------
 update killer_espaces set mdp = extensions.crypt('CHANGE_MOI', extensions.gen_salt('bf', 6)) where mdp is null;

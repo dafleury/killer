@@ -104,3 +104,5 @@ body.joueur .carte .etat{background:rgba(142,22,18,.12);color:var(--encre)}
 body.joueur details.regles{position:relative;z-index:1;padding-bottom:120px}
 
 .echange-btn{display:block;margin:14px auto 0;font-size:13px;opacity:.85}
+
+#notif-b{position:fixed;left:10px;right:10px;bottom:10px;z-index:50;display:flex;gap:10px;align-items:center;padding:10px 12px;background:#1b1210;color:#f3e6d0;border:2px solid #b3261e;border-radius:12px;font-family:Elite,monospace;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.5)}#notif-b[hidden]{display:none}#notif-b span{flex:1}

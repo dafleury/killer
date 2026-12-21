@@ -128,6 +128,7 @@ function recu(r) {
   } else if (avant && avant.nouvelle && actuelle === derniere) D.nouvelle = avant.nouvelle;
   if (r.contre_moi && lire(cleVu('rec')) !== String(r.contre_moi.id)) { ecrire(cleVu('rec'), String(r.contre_moi.id)); vibrer([400, 150, 400]); }
   dessiner();
+  bandeauNotifs();
 }
 const vibrer = m => { try { navigator.vibrate && navigator.vibrate(m); } catch (e) {} eclair(); };
 // éclair rouge à l'écran (marche aussi sur iPhone, qui ne sait pas vibrer)
@@ -329,3 +330,42 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && mon
 moi = lire(CLE_LS);
 if (moi) rafraichir().then(() => { if (!D && moi) app.innerHTML = '<p class="centre muted">Connexion…</p>'; }); else ecranNoms();
 setInterval(rafraichir, 3000);
+
+// ---------- Notifications sur le téléphone ----------
+// Le joueur accepte une fois ; ensuite, nouvelle cible, déclaration à confirmer, élimination… font vibrer le téléphone même appli fermée.
+const FN_PUSH = SUPA + '/functions/v1/killer-push';
+const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+let pushEnregistre = false;
+function b64cle(t) { const p = '='.repeat((4 - t.length % 4) % 4), b = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function abonnerPush(demander) {
+  if (!pushPossible() || !moi || !moi.id) return false;
+  if (demander) { if (await Notification.requestPermission() !== 'granted') return false; }
+  else if (Notification.permission !== 'granted') return false;
+  const reg = await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const cle = (await (await fetch(FN_PUSH + '?cle=1')).json()).cle;
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64cle(cle) });
+  }
+  const r = await rpc('killer_abonner', { p_id: moi.id, p_code: moi.code, p_abo: sub.toJSON() });
+  return !!(r && r.ok);
+}
+function bandeauNotifs() {
+  const b = $('#notif-b'); if (!b) return;
+  const jeu = D && D.statut === 'vivant' && D.etat !== 'finie';
+  if (!jeu || !pushPossible() || Notification.permission === 'denied') { b.hidden = true; return; }
+  if (Notification.permission === 'granted') {
+    b.hidden = true;
+    if (!pushEnregistre) { pushEnregistre = true; abonnerPush(false).catch(() => { pushEnregistre = false; }); }
+    return;
+  }
+  if (!b.hidden && b.innerHTML) return;
+  b.innerHTML = '<span>Être prévenu sur ce téléphone quand ta cible change ou qu\'on dit t\'avoir eu.</span><button class="btn petit" id="notif-ok">Activer</button>';
+  b.hidden = false;
+  $('#notif-ok').onclick = async () => {
+    const ok = await abonnerPush(true).catch(() => false);
+    b.innerHTML = ok ? '<span>C\'est activé. Garde quand même un œil sur ton téléphone !</span>' : '<span>Pas possible sur ce téléphone : regarde l\'appli de temps en temps.</span>';
+    pushEnregistre = ok; setTimeout(() => { b.hidden = true; }, 5000);
+  };
+}
