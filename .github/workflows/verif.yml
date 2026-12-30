@@ -25,6 +25,9 @@ jobs:
           curl -s -X POST "$U/rest/v1/rpc/killer_admin_idees" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"test","p_code":"faux"}'; echo
           echo "== accueil (fonction présente)"
           curl -s -X POST "$U/rest/v1/rpc/killer_accueil" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_partie":"vraie","p_profil":0,"p_code":"0000"}'; echo
+          echo "== notifications (fonction killer_abonner présente : ne doit pas répondre « Could not find the function »)"
+          curl -s -X POST "$U/rest/v1/rpc/killer_abonner" -H "apikey: $K" -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"p_id":"00000000-0000-0000-0000-000000000000","p_code":"faux","p_abo":{}}'; echo
+          curl -s "$U/functions/v1/killer-push?cle=1" | head -c 120; echo
           echo "== aperçu de partage (balises og et image)"
           curl -s "https://dafleury.github.io/killer/?x=$RANDOM" | grep -E "og:|<title>" ; echo
           curl -sI "https://dafleury.github.io/killer/partage.jpg" | grep -iE "^HTTP|content-type|content-length"
