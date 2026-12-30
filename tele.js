@@ -139,7 +139,7 @@ function dessiner() {
   if (attente && !tribunalVu) { tribunalVu = true; tonnerre(); } else if (!t.attente_depuis) tribunalVu = false;
   app.innerHTML = titre + '<div class="centre-b" style="top:16.5vh"><div class="etaient">Ils étaient ' + t.total + '…</div><div class="nb">' + n + '</div><div class="surv">survivant' + (n > 1 ? 's' : '') + '</div>' +
     (n <= 4 && n > 1 ? '<div class="verrou-t">Plus d\'accusations : place aux missions</div>' : '') + '</div>' +
-    (attente ? '<div class="tribunal">☠ Quelqu\'un est attendu au tribunal…<span>Regardez vos téléphones</span></div>' : '') +
+    (attente ? '<div class="tribunal">☠ ' + (Date.now() - new Date(t.attente_depuis).getTime() > 180e3 ? 'Quelqu\'un fait la sourde oreille…' : 'Quelqu\'un devrait regarder son téléphone…') + '</div>' : '') +
     (carton ? '<div class="carton milieu">' + carton + '</div>' : '') + qr('15vh');
 }
 

@@ -245,7 +245,8 @@ begin
     if j.code is null and pr.code is not null then update killer_joueurs set code = pr.code where id = j.id; end if;
   else
     insert into killer_joueurs (partie_id, nom, code, profil_id) values (p_partie, pr.nom, pr.code, p_profil) returning * into j;
-    update killer_missions set auteur_id = j.id where partie_id = p_partie and auteur_profil_id = p_profil and auteur_id is null;
+    -- seules ses propositions écrites pour cette partie lui sont rattachées ; celles reprises de la banque par l'organisateur restent à part
+    update killer_missions set auteur_id = j.id where partie_id = p_partie and auteur_profil_id = p_profil and auteur_id is null and origine_id is null;
   end if;
   select * into j from killer_joueurs where id = j.id;
   if e = 'en_cours' and j.code is not null and j.statut = 'vivant' and j.cible_id is null then perform killer__inserer(j.id); end if;
@@ -1122,7 +1123,7 @@ begin
   elsif p_action = 'banque' then
     -- reprend des missions d'anciennes parties (p_texte = liste d'identifiants « 12,15,40 ») ; l'organisateur les a lues
     insert into killer_missions (texte, partie_id, auteur_profil_id, auteur_id, connue_orga, origine_id, theme, ordre)
-      select o.texte, p_partie, o.auteur_profil_id, (select j.id from killer_joueurs j where j.partie_id = p_partie and j.profil_id = o.auteur_profil_id), true, o.id, o.theme, o.ordre
+      select o.texte, p_partie, o.auteur_profil_id, null, true, o.id, o.theme, o.ordre
       from killer_missions o join killer_parties po on po.id = o.partie_id
       where o.id = any(string_to_array(coalesce(p_texte, ''), ',')::int[]) and po.espace = (select espace from killer_parties where id = p_partie)
         and not exists (select 1 from killer_missions x where x.partie_id = p_partie and killer__norm(x.texte) = killer__norm(o.texte));
@@ -1234,6 +1235,8 @@ begin
   end loop;
 end $$;
 update killer_missions m set auteur_profil_id = j.profil_id from killer_joueurs j where j.id = m.auteur_id and m.auteur_profil_id is null;
+-- un joueur qui se réinscrit repart d'une page vide : les missions reprises de la banque ne comptent pas comme ses propositions
+update killer_missions m set auteur_id = null from killer_parties p where p.id = m.partie_id and p.etat = 'inscription' and m.origine_id is not null and m.auteur_id is not null;
 update killer_parties p set orga_profil_id = j.profil_id from killer_joueurs j where j.id = p.orga_joueur_id and p.orga_profil_id is null;
 update killer_missions m set connue_orga = true from killer_parties p where p.id = m.partie_id and p.orga_profil_id is not null and m.auteur_profil_id = p.orga_profil_id;
 -- l'organisateur joue sous le profil « David » dans la partie du 19/12
