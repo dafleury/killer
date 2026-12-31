@@ -337,35 +337,60 @@ const FN_PUSH = SUPA + '/functions/v1/killer-push';
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 let pushEnregistre = false;
 function b64cle(t) { const p = '='.repeat((4 - t.length % 4) % 4), b = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+// renvoie 'ok', ou la raison de l'échec : 'refus' (bloqué), 'attente' (pas répondu), 'navigateur' (abonnement impossible), 'serveur'
 async function abonnerPush(demander) {
-  if (!pushPossible() || !moi || !moi.id) return false;
-  if (demander) { if (await Notification.requestPermission() !== 'granted') return false; }
-  else if (Notification.permission !== 'granted') return false;
-  const reg = await navigator.serviceWorker.register('sw.js');
-  await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    const cle = (await (await fetch(FN_PUSH + '?cle=1')).json()).cle;
-    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64cle(cle) });
-  }
-  const r = await rpc('killer_abonner', { p_id: moi.id, p_code: moi.code, p_abo: sub.toJSON() });
-  return !!(r && r.ok);
+  if (!pushPossible() || !moi || !moi.id) return 'navigateur';
+  if (demander) { const r = await Notification.requestPermission(); if (r !== 'granted') return r === 'denied' ? 'refus' : 'attente'; }
+  else if (Notification.permission !== 'granted') return 'attente';
+  let sub;
+  try {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const cle = (await (await fetch(FN_PUSH + '?cle=1')).json()).cle;
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64cle(cle) });
+    }
+  } catch (e) { return 'navigateur'; }
+  const r = await rpc('killer_abonner', { p_id: moi.id, p_code: moi.code, p_abo: sub.toJSON() }).catch(() => null);
+  return r && r.ok ? 'ok' : 'serveur';
 }
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), APPLI = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const DANS_APPLI = /FBAN|FBAV|Instagram|WhatsApp|Snapchat|; wv\)/.test(navigator.userAgent);
+const RAISONS = {
+  refus: 'Les notifications sont bloquées pour ce site. Autorise-les dans les réglages du navigateur (le cadenas à côté de l\'adresse), puis recharge.',
+  attente: 'Tu n\'as pas répondu à la demande. Réessaie et choisis « Autoriser ».',
+  navigateur: DANS_APPLI ? 'Ce lien est ouvert dans WhatsApp ou une autre appli : ouvre-le dans Chrome pour être prévenu.' : 'Ce navigateur ne permet pas les notifications. Essaie avec Chrome, sans navigation privée.',
+  serveur: 'L\'enregistrement n\'est pas passé. Réessaie dans un instant.'
+};
 function bandeauNotifs() {
   const b = $('#notif-b'); if (!b) return;
   const jeu = D && D.statut === 'vivant' && D.etat !== 'finie';
-  if (!jeu || !pushPossible() || Notification.permission === 'denied') { b.hidden = true; return; }
+  let ferme = null; try { ferme = sessionStorage.getItem('k_notif_ferme'); } catch (e) {}
+  if (!jeu || ferme) { b.hidden = true; return; }
+  const fermer = '<button class="bx" id="notif-x" aria-label="Fermer">✕</button>';
+  const info = t => { b.innerHTML = '<span>' + t + '</span>' + fermer; b.hidden = false; $('#notif-x').onclick = () => { try { sessionStorage.setItem('k_notif_ferme', '1'); } catch (e) {} b.hidden = true; }; };
+  if (!pushPossible()) {
+    if (b.innerHTML) return;
+    if (IOS && !APPLI) info('Sur iPhone, pour être prévenu : touche Partager puis « Sur l\'écran d\'accueil », et ouvre le jeu depuis cette icône.');
+    else if (DANS_APPLI) info(RAISONS.navigateur);
+    else b.hidden = true;
+    return;
+  }
+  if (Notification.permission === 'denied') { if (!b.innerHTML) info(RAISONS.refus); return; }
   if (Notification.permission === 'granted') {
     b.hidden = true;
-    if (!pushEnregistre) { pushEnregistre = true; abonnerPush(false).catch(() => { pushEnregistre = false; }); }
+    if (!pushEnregistre) { pushEnregistre = true; abonnerPush(false).then(r => { if (r !== 'ok') pushEnregistre = false; }).catch(() => { pushEnregistre = false; }); }
     return;
   }
   if (!b.hidden && b.innerHTML) return;
   b.innerHTML = '<span>Être prévenu sur ce téléphone quand ta cible change ou qu\'on dit t\'avoir eu.</span><button class="btn petit" id="notif-ok">Activer</button>';
   b.hidden = false;
   $('#notif-ok').onclick = async () => {
-    const ok = await abonnerPush(true).catch(() => false);
-    b.innerHTML = ok ? '<span>C\'est activé. Garde quand même un œil sur ton téléphone !</span>' : '<span>Pas possible sur ce téléphone : regarde l\'appli de temps en temps.</span>';
-    pushEnregistre = ok; setTimeout(() => { b.hidden = true; }, 5000);
+    const r = await abonnerPush(true).catch(() => 'navigateur');
+    pushEnregistre = r === 'ok';
+    if (r === 'ok') { b.innerHTML = '<span>C\'est activé. Garde quand même un œil sur ton téléphone !</span>'; setTimeout(() => { b.hidden = true; }, 5000); }
+    else if (r === 'attente') { b.innerHTML = ''; bandeauNotifs(); $('#notif-b span').textContent = RAISONS.attente; }
+    else info(RAISONS[r]);
   };
 }
