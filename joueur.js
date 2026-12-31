@@ -335,7 +335,7 @@ setInterval(rafraichir, 3000);
 // Le joueur accepte une fois ; ensuite, nouvelle cible, déclaration à confirmer, élimination… font vibrer le téléphone même appli fermée.
 const FN_PUSH = SUPA + '/functions/v1/killer-push';
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-let pushEnregistre = false;
+let pushEnregistre = false, pushOk = false;
 function b64cle(t) { const p = '='.repeat((4 - t.length % 4) % 4), b = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
 // renvoie 'ok', ou la raison de l'échec : 'refus' (bloqué), 'attente' (pas répondu), 'navigateur' (abonnement impossible), 'serveur'
 async function abonnerPush(demander) {
@@ -366,6 +366,7 @@ const RAISONS = {
 function bandeauNotifs() {
   const b = $('#notif-b'); if (!b) return;
   const jeu = D && D.statut === 'vivant' && D.etat !== 'finie';
+  iconeNotifs(jeu);
   let ferme = null; try { ferme = sessionStorage.getItem('k_notif_ferme'); } catch (e) {}
   if (!jeu || ferme) { b.hidden = true; return; }
   const fermer = '<button class="bx" id="notif-x" aria-label="Fermer">✕</button>';
@@ -380,7 +381,7 @@ function bandeauNotifs() {
   if (Notification.permission === 'denied') { if (!b.innerHTML) info(RAISONS.refus); return; }
   if (Notification.permission === 'granted') {
     b.hidden = true;
-    if (!pushEnregistre) { pushEnregistre = true; abonnerPush(false).then(r => { if (r !== 'ok') pushEnregistre = false; }).catch(() => { pushEnregistre = false; }); }
+    if (!pushEnregistre) { pushEnregistre = true; abonnerPush(false).then(r => { pushOk = r === 'ok'; if (!pushOk) pushEnregistre = false; iconeNotifs(true); }).catch(() => { pushEnregistre = false; }); }
     return;
   }
   if (!b.hidden && b.innerHTML) return;
@@ -388,9 +389,25 @@ function bandeauNotifs() {
   b.hidden = false;
   $('#notif-ok').onclick = async () => {
     const r = await abonnerPush(true).catch(() => 'navigateur');
-    pushEnregistre = r === 'ok';
+    pushEnregistre = r === 'ok'; pushOk = pushEnregistre; iconeNotifs(true);
     if (r === 'ok') { b.innerHTML = '<span>C\'est activé. Garde quand même un œil sur ton téléphone !</span>'; setTimeout(() => { b.hidden = true; }, 5000); }
     else if (r === 'attente') { b.innerHTML = ''; bandeauNotifs(); $('#notif-b span').textContent = RAISONS.attente; }
     else info(RAISONS[r]);
   };
 }
+
+// Installer le jeu comme une appli (Android / Chrome) : bouton discret quand le navigateur le propose
+let invitInstall = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitInstall = e; if ($('#install-b')) return;
+  const b = document.createElement('button'); b.id = 'install-b'; b.className = 'btn petit'; b.textContent = '📲 Installer l\'appli'; document.body.appendChild(b);
+  b.onclick = async () => { b.remove(); if (!invitInstall) return; invitInstall.prompt(); try { await invitInstall.userChoice; } catch (x) {} invitInstall = null; }; });
+addEventListener('appinstalled', () => { const b = $('#install-b'); if (b) b.remove(); });
+
+// Petite cloche fixe : l'état des notifications d'un coup d'œil (🔔 activées / 🔕 non), un appui pour activer ou savoir pourquoi
+function iconeNotifs(jeu) { let i = $('#notif-etat');
+  if (!jeu) { if (i) i.remove(); return; }
+  if (!i) { i = document.createElement('button'); i.id = 'notif-etat'; document.body.appendChild(i);
+    i.onclick = async () => { const b = $('#notif-b'); try { sessionStorage.removeItem('k_notif_ferme'); } catch (e) {}
+      if (pushOk) { b.innerHTML = '<span>Les notifications sont activées sur ce téléphone.</span>'; b.hidden = false; setTimeout(() => { b.hidden = true; }, 3000); return; }
+      b.innerHTML = ''; b.hidden = true; bandeauNotifs(); if (b.hidden) { b.innerHTML = '<span>' + (pushPossible() ? RAISONS.serveur : (IOS && !APPLI ? 'Sur iPhone : Partager puis « Sur l\'écran d\'accueil », et ouvre le jeu depuis l\'icône.' : RAISONS.navigateur)) + '</span>'; b.hidden = false; } }; }
+  const on = pushOk; i.textContent = on ? '🔔' : '🔕'; i.title = on ? 'Notifications activées' : 'Notifications désactivées'; i.classList.toggle('off', !on); }
